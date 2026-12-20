@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "configurations": [
+    {
+      "os": "27.4",
+      "build": "26D5036g",
+      "side": 160,
+      "backing": 2,
+      "appearance": "light",
+      "tested": "2026-12-20",
+      "evidence": "26d5036g-160-2x-light.json",
+      "sha256": "851500d43179d9359d7651852c4900b7f1d46952996828fcebd992eedaa9d1be"
+    },
+    {
+      "os": "27.4",
+      "build": "26D5036g",
+      "side": 160,
+      "backing": 2,
+      "appearance": "dark",
+      "tested": "2026-12-20",
+      "evidence": "26d5036g-160-2x-dark.json",
+      "sha256": "fcc47d368955af069481df08e55a90119ccfcadce56b3d2a300b45a9b919a3e5"
+    }
+  ]
+}

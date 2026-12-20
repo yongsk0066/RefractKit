@@ -1,0 +1,12 @@
+.build/
+.swiftpm/
+.DS_Store
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.xcresult
+*.dSYM/
+*.trace/
+*.profraw
+Package.resolved
+__pycache__/

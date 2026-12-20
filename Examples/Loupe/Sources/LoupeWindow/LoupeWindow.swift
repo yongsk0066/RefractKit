@@ -1,0 +1,198 @@
+import AppKit
+import RefractKit
+
+@MainActor
+public protocol Loupe: AnyObject {
+    var host: NSView { get }
+    var name: String { get }
+    var movable: Bool { get }
+    func enable(policy: Availability.Policy, onError: @escaping (Error) -> Void) throws
+    func move(by offset: Float)
+    func disable()
+}
+
+public extension Loupe {
+    var movable: Bool { false }
+    func move(by offset: Float) {}
+}
+
+@MainActor
+public final class LoupeWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
+    private let demo: any Loupe
+    private let chart = TestChart(frame: CGRect(x: 0, y: 96, width: 520, height: 256))
+    private let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 520, height: 352),
+                                  styleMask: [.titled, .closable, .miniaturizable],
+                                  backing: .buffered, defer: false)
+    private let overlay = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 160, height: 160),
+                                   styleMask: .borderless, backing: .buffered, defer: false)
+    private let status = NSTextField(labelWithString: "")
+    private let toggle = NSButton(checkboxWithTitle: "Show lens", target: nil, action: nil)
+    private let offset = NSSlider(value: 0, minValue: -18, maxValue: 18, target: nil, action: nil)
+    private var ready = false
+    private var pending = false
+    private var minimizing = false
+    private let policy: Availability.Policy = CommandLine.arguments.contains("--try-unverified")
+        ? .appCompatibility : .verifiedOnly
+
+    public static func run(_ demo: any Loupe) {
+        let app = NSApplication.shared
+        let delegate = LoupeWindow(demo)
+        app.setActivationPolicy(.regular)
+        app.delegate = delegate
+        withExtendedLifetime(delegate) { app.run() }
+    }
+
+    private init(_ demo: any Loupe) {
+        self.demo = demo
+        super.init()
+    }
+
+    public func applicationDidFinishLaunching(_ notification: Notification) {
+        window.title = demo.name
+        window.isReleasedWhenClosed = false
+        window.colorSpace = .sRGB
+        window.center()
+        guard let root = window.contentView else { return }
+        root.addSubview(chart)
+        toggle.state = .on
+        toggle.target = self
+        toggle.action = #selector(refresh)
+        toggle.frame = CGRect(x: 20, y: 52, width: 120, height: 24)
+        root.addSubview(toggle)
+        if demo.movable {
+            offset.target = self
+            offset.action = #selector(move)
+            offset.setAccessibilityLabel("Lens position")
+            offset.frame = CGRect(x: 155, y: 52, width: 344, height: 24)
+            root.addSubview(offset)
+        }
+        status.font = .systemFont(ofSize: 12)
+        status.textColor = .secondaryLabelColor
+        status.frame = CGRect(x: 20, y: 14, width: 480, height: 28)
+        status.maximumNumberOfLines = 2
+        status.lineBreakMode = .byWordWrapping
+        root.addSubview(status)
+
+        overlay.isReleasedWhenClosed = false
+        overlay.ignoresMouseEvents = true
+        overlay.isOpaque = false
+        overlay.backgroundColor = .clear
+        overlay.hasShadow = false
+        overlay.colorSpace = .sRGB
+        // Use the same material as the reference chart, even for an
+        // unlisted build. Leave the main window's appearance alone.
+        if policy == .appCompatibility { overlay.appearance = NSAppearance(named: .darkAqua) }
+        overlay.title = "Loupe Material"
+        overlay.contentView = demo.host
+        window.makeKeyAndOrderFront(nil)
+        window.delegate = self
+        overlay.delegate = self
+        chart.appearanceChanged = { [weak self] in self?.scheduleRefresh() }
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(scheduleRefresh),
+            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+        ready = true
+        refresh()
+        NSApplication.shared.activate()
+    }
+
+    // Closing the lens can drop the child relationship. Recalculate
+    // the position even if the chart moved while the lens was hidden.
+    private func showOverlay() {
+        let point = window.convertPoint(toScreen: CGPoint(x: chart.frame.midX - 80, y: chart.frame.midY - 80))
+        overlay.setFrameOrigin(point)
+        if overlay.parent !== window { window.addChildWindow(overlay, ordered: .above) }
+    }
+
+    private func hideOverlay() {
+        if overlay.parent === window { window.removeChildWindow(overlay) }
+        overlay.orderOut(nil)
+    }
+
+    private func suspendLens() {
+        demo.disable()
+        offset.isEnabled = false
+        hideOverlay()
+    }
+
+    @objc private func refresh() {
+        guard ready else { return }
+        guard !minimizing, !window.isMiniaturized, window.isVisible,
+              !NSApplication.shared.isHidden else {
+            suspendLens()
+            return
+        }
+        demo.disable()
+        offset.isEnabled = false
+        guard toggle.state == .on else {
+            hideOverlay()
+            status.stringValue = "Lens off"
+            return
+        }
+        do {
+            showOverlay()
+            try demo.enable(policy: policy) { [weak self] error in self?.report(error) }
+            offset.isEnabled = true
+            status.stringValue = policy == .verifiedOnly ? "Verified configuration" : "Compatibility mode"
+            move()
+        } catch { report(error) }
+    }
+
+    private func report(_ error: Error) {
+        suspendLens()
+        if let reason = error as? RefractionError, reason == .disabled(.unverifiedConfiguration) {
+            status.stringValue = "No matching profile. Run with --try-unverified to preview the effect."
+        } else {
+            status.stringValue = "Lens unavailable (\(error))"
+        }
+    }
+
+    @objc private func move() { demo.move(by: offset.floatValue) }
+
+    @objc private func scheduleRefresh() {
+        guard ready, !pending else { return }
+        pending = true
+        // Close immediately. Recheck both windows on the next main turn,
+        // after AppKit has finished updating their backing properties.
+        demo.disable()
+        Task { @MainActor [weak self] in
+            self?.pending = false
+            self?.refresh()
+        }
+    }
+
+    public func windowDidChangeScreen(_ notification: Notification) { scheduleRefresh() }
+    public func windowDidChangeBackingProperties(_ notification: Notification) { scheduleRefresh() }
+
+    public func windowWillMiniaturize(_ notification: Notification) {
+        guard notification.object as? NSWindow === window else { return }
+        minimizing = true
+        suspendLens()
+    }
+
+    public func windowDidDeminiaturize(_ notification: Notification) {
+        guard notification.object as? NSWindow === window else { return }
+        minimizing = false
+        scheduleRefresh()
+    }
+
+    public func applicationWillHide(_ notification: Notification) { suspendLens() }
+    public func applicationDidUnhide(_ notification: Notification) { scheduleRefresh() }
+
+    public func windowWillClose(_ notification: Notification) {
+        guard notification.object as? NSWindow === window else {
+            toggle.state = .off
+            suspendLens()
+            status.stringValue = "Lens off"
+            return
+        }
+        ready = false
+        overlay.delegate = nil
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
+        demo.disable()
+        hideOverlay()
+        overlay.close()
+    }
+
+    public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+}

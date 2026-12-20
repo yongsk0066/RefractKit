@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+"""Check the example and internal links in a checkout without using the network."""
+import hashlib
+import re
+import subprocess
+import sys
+
+from doc_links import check_link, root
+
+issues = []
+
+
+def require(condition, message):
+    if not condition:
+        issues.append(message)
+
+
+def check_links(doc, text):
+    for url in re.findall(r"!?\[[^]]*\]\(([^)\n]*)\)", text):
+        try:
+            check_link(doc, url)
+        except ValueError as error:
+            issues.append(f"{doc.relative_to(root)} {error}")
+
+
+roots = [".github", "Docs", "Examples", "Sources"]
+docs = list(root.glob("*.md"))
+for folder in roots:
+    docs.extend(p for p in (root / folder).rglob("*.md") if ".build" not in p.parts)
+for doc in sorted(docs):
+    check_links(doc, doc.read_text())
+
+example = root / "Examples/Loupe/Sources/StaticLoupe/StaticLoupe.swift"
+body = example.read_text().split("\nfunc makeLoupeField()", maxsplit=1)[1].strip()
+demo = "import RefractKit\n\nfunc makeLoupeField() " + body
+for path in ["README.md", "Sources/RefractKit/RefractKit.docc/StaticLens.md"]:
+    examples = re.findall(r"\x60{3}swift\n(.*?)\n\x60{3}", (root / path).read_text(), re.S)
+    require(examples == [demo], f"Update the static example in {path}")
+
+art = root / "Docs/Images/refract.png"
+require(hashlib.sha256(art.read_bytes()).hexdigest() ==
+        "7b482627f260f5ac22637f8a5f742c6b0c8f3a1c71a07b4db1dbcd998398d90c",
+        "README illustration has changed")
+result = subprocess.run([sys.executable, str(root / "Scripts/release-notes"), "--check"])
+require(result.returncode == 0, "Check the changelog entries and links.")
+if issues:
+    print("\n".join(issues), file=sys.stderr)
+    sys.exit(1)
+print(f"Checked {len(docs)} Markdown files, static examples and illustration.")

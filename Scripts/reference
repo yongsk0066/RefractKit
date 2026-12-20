@@ -1,0 +1,30 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+sdk="$(xcrun --sdk macosx --show-sdk-path)"
+options=(-c release --disable-automatic-resolution -Xswiftc -Xclang-linker -Xswiftc "-isysroot$sdk")
+xcrun swift build "${options[@]}"
+modules="$(xcrun swift build "${options[@]}" --show-bin-path)"
+if [[ -e "$modules/Modules/RefractKit.swiftmodule" ]]; then
+    modules="$modules/Modules"
+fi
+for module in RefractKit RefractKitMetal; do
+    if [[ ! -e "$modules/$module.swiftmodule" ]]; then
+        echo "Missing Swift module for $module in the build products." >&2
+        exit 1
+    fi
+done
+target="$(uname -m)-apple-macosx14.0"
+out="$PWD/.build/reference"
+mkdir -p "$out"
+temp="$(mktemp -d "$out/symbols.XXXXXX")"
+trap 'rm -rf "$temp"' EXIT
+
+for name in RefractKit RefractKitMetal; do
+    mkdir "$temp/$name"
+    xcrun swift-symbolgraph-extract -module-name "$name" -target "$target" \
+        -sdk "$sdk" -I "$modules" -minimum-access-level public -output-dir "$temp/$name"
+    xcrun docc convert "Sources/$name/$name.docc" --warnings-as-errors \
+        --additional-symbol-graph-dir "$temp/$name" --output-path "$out/$name.doccarchive"
+done

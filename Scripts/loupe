@@ -1,0 +1,26 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../Examples/Loupe"
+
+usage() {
+    echo "Usage: Scripts/loupe {static|metal} [--try-unverified]" >&2
+    exit 2
+}
+
+case "${1:-}" in
+    static) name=StaticLoupe ;;
+    metal) name=MetalLoupe ;;
+    *) usage ;;
+esac
+shift
+if (( $# > 1 )) || { (( $# == 1 )) && [[ "$1" != --try-unverified ]]; }; then
+    usage
+fi
+
+sdk="$(xcrun --sdk macosx --show-sdk-path)"
+# Keep the deployment target at 14 while linking against the selected SDK.
+options=(-c release --disable-automatic-resolution
+         -Xswiftc -Xclang-linker -Xswiftc "-isysroot$sdk")
+xcrun swift build "${options[@]}" --product "$name"
+bin="$(xcrun swift build "${options[@]}" --show-bin-path)"
+exec "$bin/$name" "$@"

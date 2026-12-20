@@ -1,0 +1,272 @@
+#!/usr/bin/env python3
+"""Generate the exact-match table and the human-readable list from reviewed data."""
+import argparse
+import datetime
+import hashlib
+import json
+import math
+from pathlib import Path
+import re
+import statistics
+import sys
+
+
+ROOT = Path(__file__).resolve().parent.parent
+SOURCE = ROOT / "Calibration/Profiles.json"
+SWIFT = ROOT / "Sources/RefractKit/Calibration.swift"
+DOC = ROOT / "Docs/Compatibility.md"
+
+
+def read_json(data):
+    """Reject ambiguous keys and non-JSON numbers before checking the schema."""
+    def unique(pairs):
+        record = dict(pairs)
+        if len(record) != len(pairs):
+            raise ValueError("Repeated field")
+        return record
+
+    def number(raw):
+        x = float(raw)
+        if not math.isfinite(x):
+            raise ValueError("Non-finite value")
+        return x
+
+    return json.loads(data, object_pairs_hook=unique, parse_float=number, parse_constant=number)
+
+
+def disk_samples(side, backing):
+    """Count pixel centers inside the central disk of radius side / 4."""
+    edge = side * backing
+    # In half-pixel coordinates the radius is edge / 2. Count each row
+    # using integer arithmetic. Boundary points do not belong to the disk.
+    count = 0
+    for y in range(edge):
+        budget = edge * edge - 4 * (2 * y + 1 - edge) ** 2
+        if budget > 0:
+            bound = math.isqrt((budget - 1) // 4)
+            count += 2 * ((bound + 1 - edge % 2) // 2) + edge % 2
+    return count
+
+
+def valid_shape(run, area):
+    def vector(v, size):
+        return isinstance(v, list) and len(v) == size and all(type(a) in (float, int) for a in v)
+
+    def stats(row):
+        return (set(row) == {"p50", "p95", "count"} and type(row["count"]) is int
+                and all(type(row[k]) in (float, int) for k in ("p50", "p95")))
+
+    numbers = {"minimumValidFraction112", "medianPatchDeltaE00", "worstPatchMedianDeltaE00"}
+    counts = {"samples", "apertureOutsideMaxLSB", "flatMaxLSB", "clearMaxLSB"}
+    fields = {"sensitivityMatrix", "diagonalHoldouts", "cap112", "cap24",
+              "contrast8", "patches", "observation"}
+    if (set(run) != fields | numbers | counts or any(type(run[k]) is not int for k in counts)
+            or any(type(run[k]) not in (int, float) for k in numbers)
+            or len(run["sensitivityMatrix"]) != 2 or not all(vector(v, 3) for v in run["sensitivityMatrix"])):
+        return False
+    source = run["observation"]
+    if (set(source) != {"dateUTC", "machineClass", "display", "nominalHz", "samplesTimed",
+                       "durationUS", "rasterSHA256", "timelineSHA256"}
+            or any(type(source[k]) is not int or source[k] <= 0 for k in ("nominalHz", "samplesTimed", "durationUS"))
+            or any(not isinstance(source[k], str) or not source[k].strip() for k in ("machineClass", "display"))):
+        return False
+    for d in run["diagonalHoldouts"]:
+        if (set(d) != {"requestPt", "observedPt", "errorPt", "p95Pt"}
+                or not vector(d["requestPt"], 2) or not vector(d["observedPt"], 2)
+                or any(type(d[k]) not in (int, float) for k in ("errorPt", "p95Pt"))):
+            return False
+    for k, period in (("cap112", 112), ("cap24", 24), ("contrast8", 8)):
+        c = run[k]
+        keys = {"area", "valid", "weak", "amplitudeRatio"}
+        if period != 8:
+            keys.update(("vectorError", "width", "median"))
+            if (not vector(c["median"], 2) or any(abs(x) > period / 2 for x in c["median"])
+                    or not stats(c["width"]) or not stats(c["vectorError"])):
+                return False
+        if (set(c) != keys or any(type(c[q]) is not int for q in ("area", "valid", "weak"))
+                or c["area"] != area or not stats(c["amplitudeRatio"])):
+            return False
+    for patch in run["patches"]:
+        if (set(patch) != {"request", "medianRGB", "medianDeltaE00", "p95DeltaE00"}
+                or not vector(patch["request"], 3) or any(type(x) is not int for x in patch["request"])
+                or not vector(patch["medianRGB"], 3) or any(not 0 <= x <= 255 for x in patch["medianRGB"])
+                or any(type(patch[k]) not in (int, float) for k in ("medianDeltaE00", "p95DeltaE00"))):
+            return False
+    return True
+
+
+def passes(run, area):
+    """Check the recorded values against the profile 1 chart protocol."""
+    if not valid_shape(run, area):
+        return False
+    source = run["observation"]
+    datetime.date.fromisoformat(source["dateUTC"])
+    if not (source["samplesTimed"] == run["samples"] and source["durationUS"] > 0
+            and re.fullmatch("[0-9a-f]{64}", source["rasterSHA256"])
+            and re.fullmatch("[0-9a-f]{64}", source["timelineSHA256"])):
+        return False
+    horizontal, vertical = run["sensitivityMatrix"]
+    if not (run["samples"] == 320 and 0.99 <= run["minimumValidFraction112"] <= 1
+            and abs(horizontal[0] - 1) <= 0.05 and abs(vertical[1] - 1) <= 0.05
+            and abs(horizontal[1]) <= 0.03 and abs(vertical[0]) <= 0.03
+            and abs(horizontal[2]) <= 0.15 and abs(vertical[2]) <= 0.15):
+        return False
+
+    diagonals = run["diagonalHoldouts"]
+    requests = [(1.25, -2.125), (-1.75, 0.75), (-0.625, -1.375), (2.5, 1.125)]
+    if [tuple(d["requestPt"]) for d in diagonals] != requests:
+        return False
+    for check in diagonals:
+        measured = math.dist(check["requestPt"], check["observedPt"])
+        if not (0 <= check["p95Pt"] < math.inf
+                and measured <= 0.15 and math.isclose(measured, check["errorPt"], abs_tol=1e-6)):
+            return False
+    if any(not (0.99 * c["area"] <= c["valid"] and c["area"] > 0)
+           for c in (run["cap112"], run["cap24"], run["contrast8"])):
+        return False
+    for cap in (run["cap112"], run["cap24"]):
+        error = cap["vectorError"]
+        ratio = cap["amplitudeRatio"]
+        if not (ratio["count"] == 2 * cap["valid"]
+                and 0 < ratio["p50"] <= ratio["p95"] < math.inf
+                and 0 <= error["p50"] <= error["p95"]
+                and cap["width"]["count"] == cap["valid"]
+                and 0 <= cap["width"]["p50"] <= cap["width"]["p95"] < math.inf
+                and 0 < error["count"] == cap["valid"] and 0 <= cap["weak"]
+                and cap["area"] == cap["weak"] + cap["valid"] and 0 <= error["p95"] <= 0.65):
+            return False
+
+    contrast = run["contrast8"]
+    signal = contrast["amplitudeRatio"]
+    if not (contrast["area"] == contrast["valid"] + contrast["weak"]
+            and 0 <= contrast["weak"] and 0 < 2 * contrast["valid"] == signal["count"]
+            and 0.88 <= signal["p50"] <= 1.12 and signal["p50"] <= signal["p95"] < math.inf):
+        return False
+
+    patches = run["patches"]
+    colors = [(48, 48, 48), (128, 128, 128), (208, 208, 208), (31, 90, 201), (218, 51, 14)]
+    colors.extend((v, v, v) for v in (0, 16, 75, 183, 240, 255))
+    colors.extend([(19, 196, 88), (92, 47, 165), (227, 174, 35), (65, 180, 205),
+                   (254, 70, 149), (110, 24, 22)])
+    if [tuple(p["request"]) for p in patches] != colors:
+        return False
+    medians = [p["medianDeltaE00"] for p in patches]
+    return (all(0 <= p["medianDeltaE00"] <= p["p95DeltaE00"] < math.inf for p in patches)
+            and statistics.median(medians) == run["medianPatchDeltaE00"] <= 2
+            and max(medians) == run["worstPatchMedianDeltaE00"] <= 3
+            and 0 <= run["apertureOutsideMaxLSB"] <= 1
+            and run["flatMaxLSB"] == 0 and run["clearMaxLSB"] == 0)
+
+
+def generate():
+    raw = SOURCE.read_bytes()
+    source = read_json(raw)
+    if (set(source) != {"version", "configurations"} or type(source["version"]) is not int
+            or source["version"] != 1 or not isinstance(source["configurations"], list)):
+        raise ValueError("Unrecognized calibration schema")
+    digest = hashlib.sha256(raw).hexdigest()
+    records, keys, rows = [], set(), []
+    observed = set()
+    directory = ROOT / "Docs/Measurements"
+    if directory.is_symlink() or (ROOT / "Docs").is_symlink():
+        raise ValueError("Linked measurement directory")
+    expected = {c["evidence"] for c in source["configurations"]}
+    found = {p.name for p in directory.iterdir() if p.name != ".DS_Store"} if directory.exists() else set()
+    if found != expected:
+        raise ValueError("Check the measurement file list")
+    for item in source["configurations"]:
+        fields = {"os", "build", "side", "backing", "appearance", "tested", "evidence", "sha256"}
+        if set(item) != fields:
+            raise ValueError("Unexpected configuration fields")
+        os_version, build = item["os"], item["build"]
+        side, backing, appearance = item["side"], item["backing"], item["appearance"]
+        key = build, side, backing, appearance
+        tested = datetime.date.fromisoformat(item["tested"])
+        if (not re.fullmatch(r"\d{2}\.\d+(?:\.\d+)?", os_version)
+                or not re.fullmatch(r"\d{2}[A-Z]\d{1,6}[a-z]?", build)
+                or type(side) is not int or not 1 <= side <= 4096
+                or type(backing) is not int or backing not in (1, 2)
+                or appearance not in ("light", "dark") or key in keys):
+            raise ValueError(f"Invalid or repeated configuration {key}")
+        keys.add(key)
+        name = item["evidence"]
+        if not re.fullmatch(r"[a-z0-9-]+\.json", name):
+            raise ValueError("Use a local measurement file")
+        path = directory / name
+        if path.is_symlink() or hashlib.sha256(path.read_bytes()).hexdigest() != item["sha256"]:
+            raise ValueError(f"Evidence changed for {key}")
+        evidence = read_json(path.read_bytes())
+        fields = {"version", "build", "side", "backing", "appearance", "passed", "runs"}
+        if (set(evidence) != fields or not isinstance(evidence["runs"], list)
+                or any(type(evidence[k]) is not int for k in ("version", "side", "backing"))):
+            raise ValueError("Unexpected measurement format")
+        area = disk_samples(side, backing)
+        if (evidence["build"] != build or evidence["backing"] != backing
+                or evidence["side"] != side or evidence["appearance"] != appearance
+                or evidence["version"] != source["version"] or evidence["passed"] is not True
+                or len(evidence["runs"]) < 2 or not all(passes(r, area) for r in evidence["runs"])):
+            raise ValueError(f"Evidence does not verify {key}")
+        timelines = {run["observation"]["timelineSHA256"] for run in evidence["runs"]}
+        if len(timelines) != len(evidence["runs"]) or observed.intersection(timelines):
+            raise ValueError(f"Repeated observation for {key}")
+        observed.update(timelines)
+        records.append(f'        ("{build}", {side}, {backing}, .{appearance})')
+        rows.append(f"| {os_version} ({build}) | {side} pt | {backing}× | {appearance.title()} "
+                    f"| [{tested}](Measurements/{name}) |")
+    if records:
+        listing = "[\n" + ",\n".join(records) + "\n    ]"
+    else:
+        listing = "[]"
+    code = f"""// Generated by Scripts/calibration from Calibration/Profiles.json.
+// SHA-256 {digest}
+enum Calibration {{
+    private static let entries: [(String, Int, Int, Availability.Appearance)] = {listing}
+
+    static let configurations: [Availability.Configuration] = entries.compactMap {{ build, side, backing, appearance in
+        guard let spec = try? SurfaceSpec(side: side, backingScale: backing) else {{ return nil }}
+        return Availability.Configuration(systemBuild: build, spec: spec, appearance: appearance,
+                                          profileVersion: {source['version']})
+    }}
+}}
+"""
+    table = "\n".join(["| macOS | Side | Backing | Appearance | Test |",
+                       "|---|---:|---:|---|---|"] + rows) if rows else (
+        "There are no verified configurations yet. The default policy keeps the aperture closed.")
+    markdown = f"""# Verified configurations
+
+The default policy requires an exact match for the system build, point size,
+backing scale, appearance and profile version. A different patch build can
+change how the system material looks. Recheck when the window changes screens.
+
+{table}
+
+Profile {source['version']} covers the response of the test chart described in
+[Measurements](Measurements.md). It cannot predict the result of an arbitrary field.
+See [the calibration source](../Calibration/Profiles.json) for the evidence hashes.
+
+To test the host material on another configuration, opt in to \u0060.appCompatibility\u0060 in a test
+window. This keeps host and accessibility checks in place. The glass follows
+the host appearance. Light material can [clip highlights](Measurements.md#results-for-profile-1).
+Use a separate dark material window for a trial with the example colors.
+The result is always unverified. Run \u0060Scripts/calibration --check\u0060 to check this table.
+"""
+    return [(SWIFT, code), (DOC, markdown)]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true")
+    options = parser.parse_args()
+    outdated = False
+    for path, text in generate():
+        if options.check:
+            if not path.is_file() or path.read_text() != text:
+                print(f"Stale file {path.relative_to(ROOT)}", file=sys.stderr)
+                outdated = True
+        else:
+            path.write_text(text)
+    return int(outdated)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

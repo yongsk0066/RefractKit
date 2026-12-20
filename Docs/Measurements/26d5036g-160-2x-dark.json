@@ -1,0 +1,768 @@
+{
+  "version": 1,
+  "build": "26D5036g",
+  "side": 160,
+  "backing": 2,
+  "appearance": "dark",
+  "passed": true,
+  "runs": [
+    {
+      "samples": 320,
+      "sensitivityMatrix": [
+        [
+          0.9947515,
+          0.0,
+          0.0017829
+        ],
+        [
+          0.0,
+          0.9951452,
+          0.0032099
+        ]
+      ],
+      "minimumValidFraction112": 1.0,
+      "diagonalHoldouts": [
+        {
+          "requestPt": [
+            1.25,
+            -2.125
+          ],
+          "observedPt": [
+            1.2942548,
+            -2.1055988
+          ],
+          "errorPt": 0.0483207,
+          "p95Pt": 0.4852754
+        },
+        {
+          "requestPt": [
+            -1.75,
+            0.75
+          ],
+          "observedPt": [
+            -1.7411992,
+            0.7868903
+          ],
+          "errorPt": 0.0379256,
+          "p95Pt": 0.444996
+        },
+        {
+          "requestPt": [
+            -0.625,
+            -1.375
+          ],
+          "observedPt": [
+            -0.6310016,
+            -1.3828176
+          ],
+          "errorPt": 0.0098557,
+          "p95Pt": 0.3963043
+        },
+        {
+          "requestPt": [
+            2.5,
+            1.125
+          ],
+          "observedPt": [
+            2.5084768,
+            1.1159179
+          ],
+          "errorPt": 0.0124234,
+          "p95Pt": 0.4325077
+        }
+      ],
+      "cap112": {
+        "area": 20108,
+        "valid": 20108,
+        "weak": 0,
+        "amplitudeRatio": {
+          "p50": 0.9966139,
+          "p95": 1.0109071,
+          "count": 40216
+        },
+        "median": [
+          0.0843021,
+          0.0
+        ],
+        "width": {
+          "p50": 2.3448091,
+          "p95": 3.3893472,
+          "count": 20108
+        },
+        "vectorError": {
+          "p50": 0.2048625,
+          "p95": 0.4149419,
+          "count": 20108
+        }
+      },
+      "cap24": {
+        "area": 20108,
+        "valid": 20108,
+        "weak": 0,
+        "amplitudeRatio": {
+          "p50": 0.9869339,
+          "p95": 1.004755,
+          "count": 40216
+        },
+        "median": [
+          -0.0323553,
+          -0.0323553
+        ],
+        "width": {
+          "p50": 2.3469782,
+          "p95": 3.3418397,
+          "count": 20108
+        },
+        "vectorError": {
+          "p50": 0.0524243,
+          "p95": 0.1086942,
+          "count": 20108
+        }
+      },
+      "contrast8": {
+        "area": 20108,
+        "valid": 20108,
+        "weak": 0,
+        "amplitudeRatio": {
+          "p50": 0.9059806,
+          "p95": 0.9516757,
+          "count": 40216
+        }
+      },
+      "medianPatchDeltaE00": 0.3199274,
+      "worstPatchMedianDeltaE00": 1.3693972,
+      "patches": [
+        {
+          "request": [
+            48,
+            48,
+            48
+          ],
+          "medianRGB": [
+            49.0,
+            49.0,
+            49.0
+          ],
+          "medianDeltaE00": 0.3199274,
+          "p95DeltaE00": 0.3199274
+        },
+        {
+          "request": [
+            128,
+            128,
+            128
+          ],
+          "medianRGB": [
+            129.0,
+            129.0,
+            129.0
+          ],
+          "medianDeltaE00": 0.3778492,
+          "p95DeltaE00": 0.3778492
+        },
+        {
+          "request": [
+            208,
+            208,
+            208
+          ],
+          "medianRGB": [
+            208.0,
+            208.0,
+            208.0
+          ],
+          "medianDeltaE00": 0.0,
+          "p95DeltaE00": 0.0
+        },
+        {
+          "request": [
+            31,
+            90,
+            201
+          ],
+          "medianRGB": [
+            33.0,
+            89.0,
+            200.0
+          ],
+          "medianDeltaE00": 0.1367727,
+          "p95DeltaE00": 0.1367727
+        },
+        {
+          "request": [
+            218,
+            51,
+            14
+          ],
+          "medianRGB": [
+            215.0,
+            49.0,
+            14.0
+          ],
+          "medianDeltaE00": 0.7366305,
+          "p95DeltaE00": 0.7366305
+        },
+        {
+          "request": [
+            0,
+            0,
+            0
+          ],
+          "medianRGB": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "medianDeltaE00": 0.0,
+          "p95DeltaE00": 0.0
+        },
+        {
+          "request": [
+            16,
+            16,
+            16
+          ],
+          "medianRGB": [
+            16.0,
+            16.0,
+            16.0
+          ],
+          "medianDeltaE00": 0.2176187,
+          "p95DeltaE00": 0.2176187
+        },
+        {
+          "request": [
+            75,
+            75,
+            75
+          ],
+          "medianRGB": [
+            76.0,
+            76.0,
+            76.0
+          ],
+          "medianDeltaE00": 0.3410394,
+          "p95DeltaE00": 0.3410394
+        },
+        {
+          "request": [
+            183,
+            183,
+            183
+          ],
+          "medianRGB": [
+            183.0,
+            183.0,
+            183.0
+          ],
+          "medianDeltaE00": 0.0,
+          "p95DeltaE00": 0.0
+        },
+        {
+          "request": [
+            240,
+            240,
+            240
+          ],
+          "medianRGB": [
+            240.0,
+            240.0,
+            240.0
+          ],
+          "medianDeltaE00": 0.0,
+          "p95DeltaE00": 0.0
+        },
+        {
+          "request": [
+            255,
+            255,
+            255
+          ],
+          "medianRGB": [
+            255.0,
+            255.0,
+            255.0
+          ],
+          "medianDeltaE00": 0.0,
+          "p95DeltaE00": 0.0
+        },
+        {
+          "request": [
+            19,
+            196,
+            88
+          ],
+          "medianRGB": [
+            0.0,
+            191.0,
+            82.0
+          ],
+          "medianDeltaE00": 1.3693972,
+          "p95DeltaE00": 1.3693972
+        },
+        {
+          "request": [
+            92,
+            47,
+            165
+          ],
+          "medianRGB": [
+            92.0,
+            46.0,
+            163.0
+          ],
+          "medianDeltaE00": 0.3134046,
+          "p95DeltaE00": 0.3134046
+        },
+        {
+          "request": [
+            227,
+            174,
+            35
+          ],
+          "medianRGB": [
+            227.0,
+            174.0,
+            14.0
+          ],
+          "medianDeltaE00": 1.0777417,
+          "p95DeltaE00": 1.0777417
+        },
+        {
+          "request": [
+            65,
+            180,
+            205
+          ],
+          "medianRGB": [
+            59.0,
+            180.0,
+            202.0
+          ],
+          "medianDeltaE00": 0.9188793,
+          "p95DeltaE00": 0.9188793
+        },
+        {
+          "request": [
+            254,
+            70,
+            149
+          ],
+          "medianRGB": [
+            249.0,
+            67.0,
+            146.0
+          ],
+          "medianDeltaE00": 1.3387857,
+          "p95DeltaE00": 1.3387857
+        },
+        {
+          "request": [
+            110,
+            24,
+            22
+          ],
+          "medianRGB": [
+            110.0,
+            22.0,
+            23.0
+          ],
+          "medianDeltaE00": 0.3734658,
+          "p95DeltaE00": 0.3734658
+        }
+      ],
+      "apertureOutsideMaxLSB": 0,
+      "flatMaxLSB": 0,
+      "clearMaxLSB": 0,
+      "observation": {
+        "dateUTC": "2026-12-20",
+        "machineClass": "Apple M2 Max",
+        "display": "Built-in",
+        "nominalHz": 120,
+        "samplesTimed": 320,
+        "durationUS": 30904104,
+        "rasterSHA256": "34bae8d1b366dd896cded4e4cd2479f06ae2ec35b0718574b66f9c02e2aa55be",
+        "timelineSHA256": "74114f9a8f3033c939d7cbf225958a835b7b46970149dd1f75a45f66f2f48cc8"
+      }
+    },
+    {
+      "samples": 320,
+      "sensitivityMatrix": [
+        [
+          0.9947515,
+          0.0,
+          0.0017829
+        ],
+        [
+          0.0,
+          0.9951452,
+          0.0032099
+        ]
+      ],
+      "minimumValidFraction112": 1.0,
+      "diagonalHoldouts": [
+        {
+          "requestPt": [
+            1.25,
+            -2.125
+          ],
+          "observedPt": [
+            1.2942548,
+            -2.1055988
+          ],
+          "errorPt": 0.0483207,
+          "p95Pt": 0.4852754
+        },
+        {
+          "requestPt": [
+            -1.75,
+            0.75
+          ],
+          "observedPt": [
+            -1.7411992,
+            0.7868903
+          ],
+          "errorPt": 0.0379256,
+          "p95Pt": 0.444996
+        },
+        {
+          "requestPt": [
+            -0.625,
+            -1.375
+          ],
+          "observedPt": [
+            -0.6310016,
+            -1.3828176
+          ],
+          "errorPt": 0.0098557,
+          "p95Pt": 0.3963043
+        },
+        {
+          "requestPt": [
+            2.5,
+            1.125
+          ],
+          "observedPt": [
+            2.5084768,
+            1.1159179
+          ],
+          "errorPt": 0.0124234,
+          "p95Pt": 0.4325077
+        }
+      ],
+      "cap112": {
+        "area": 20108,
+        "valid": 20108,
+        "weak": 0,
+        "amplitudeRatio": {
+          "p50": 0.9966139,
+          "p95": 1.0109071,
+          "count": 40216
+        },
+        "median": [
+          0.0843021,
+          0.0
+        ],
+        "width": {
+          "p50": 2.3448091,
+          "p95": 3.3893472,
+          "count": 20108
+        },
+        "vectorError": {
+          "p50": 0.2048625,
+          "p95": 0.4149419,
+          "count": 20108
+        }
+      },
+      "cap24": {
+        "area": 20108,
+        "valid": 20108,
+        "weak": 0,
+        "amplitudeRatio": {
+          "p50": 0.9869339,
+          "p95": 1.004755,
+          "count": 40216
+        },
+        "median": [
+          -0.0323553,
+          -0.0323553
+        ],
+        "width": {
+          "p50": 2.3469782,
+          "p95": 3.3418397,
+          "count": 20108
+        },
+        "vectorError": {
+          "p50": 0.0524243,
+          "p95": 0.1086942,
+          "count": 20108
+        }
+      },
+      "contrast8": {
+        "area": 20108,
+        "valid": 20108,
+        "weak": 0,
+        "amplitudeRatio": {
+          "p50": 0.9059806,
+          "p95": 0.9516757,
+          "count": 40216
+        }
+      },
+      "medianPatchDeltaE00": 0.3199274,
+      "worstPatchMedianDeltaE00": 1.3693972,
+      "patches": [
+        {
+          "request": [
+            48,
+            48,
+            48
+          ],
+          "medianRGB": [
+            49.0,
+            49.0,
+            49.0
+          ],
+          "medianDeltaE00": 0.3199274,
+          "p95DeltaE00": 0.3199274
+        },
+        {
+          "request": [
+            128,
+            128,
+            128
+          ],
+          "medianRGB": [
+            129.0,
+            129.0,
+            129.0
+          ],
+          "medianDeltaE00": 0.3778492,
+          "p95DeltaE00": 0.3778492
+        },
+        {
+          "request": [
+            208,
+            208,
+            208
+          ],
+          "medianRGB": [
+            208.0,
+            208.0,
+            208.0
+          ],
+          "medianDeltaE00": 0.0,
+          "p95DeltaE00": 0.0
+        },
+        {
+          "request": [
+            31,
+            90,
+            201
+          ],
+          "medianRGB": [
+            33.0,
+            89.0,
+            200.0
+          ],
+          "medianDeltaE00": 0.1367727,
+          "p95DeltaE00": 0.1367727
+        },
+        {
+          "request": [
+            218,
+            51,
+            14
+          ],
+          "medianRGB": [
+            215.0,
+            49.0,
+            14.0
+          ],
+          "medianDeltaE00": 0.7366305,
+          "p95DeltaE00": 0.7366305
+        },
+        {
+          "request": [
+            0,
+            0,
+            0
+          ],
+          "medianRGB": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "medianDeltaE00": 0.0,
+          "p95DeltaE00": 0.0
+        },
+        {
+          "request": [
+            16,
+            16,
+            16
+          ],
+          "medianRGB": [
+            16.0,
+            16.0,
+            16.0
+          ],
+          "medianDeltaE00": 0.2176187,
+          "p95DeltaE00": 0.2176187
+        },
+        {
+          "request": [
+            75,
+            75,
+            75
+          ],
+          "medianRGB": [
+            76.0,
+            76.0,
+            76.0
+          ],
+          "medianDeltaE00": 0.3410394,
+          "p95DeltaE00": 0.3410394
+        },
+        {
+          "request": [
+            183,
+            183,
+            183
+          ],
+          "medianRGB": [
+            183.0,
+            183.0,
+            183.0
+          ],
+          "medianDeltaE00": 0.0,
+          "p95DeltaE00": 0.0
+        },
+        {
+          "request": [
+            240,
+            240,
+            240
+          ],
+          "medianRGB": [
+            240.0,
+            240.0,
+            240.0
+          ],
+          "medianDeltaE00": 0.0,
+          "p95DeltaE00": 0.0
+        },
+        {
+          "request": [
+            255,
+            255,
+            255
+          ],
+          "medianRGB": [
+            255.0,
+            255.0,
+            255.0
+          ],
+          "medianDeltaE00": 0.0,
+          "p95DeltaE00": 0.0
+        },
+        {
+          "request": [
+            19,
+            196,
+            88
+          ],
+          "medianRGB": [
+            0.0,
+            191.0,
+            82.0
+          ],
+          "medianDeltaE00": 1.3693972,
+          "p95DeltaE00": 1.3693972
+        },
+        {
+          "request": [
+            92,
+            47,
+            165
+          ],
+          "medianRGB": [
+            92.0,
+            46.0,
+            163.0
+          ],
+          "medianDeltaE00": 0.3134046,
+          "p95DeltaE00": 0.3134046
+        },
+        {
+          "request": [
+            227,
+            174,
+            35
+          ],
+          "medianRGB": [
+            227.0,
+            174.0,
+            14.0
+          ],
+          "medianDeltaE00": 1.0777417,
+          "p95DeltaE00": 1.0777417
+        },
+        {
+          "request": [
+            65,
+            180,
+            205
+          ],
+          "medianRGB": [
+            59.0,
+            180.0,
+            202.0
+          ],
+          "medianDeltaE00": 0.9188793,
+          "p95DeltaE00": 0.9188793
+        },
+        {
+          "request": [
+            254,
+            70,
+            149
+          ],
+          "medianRGB": [
+            249.0,
+            67.0,
+            146.0
+          ],
+          "medianDeltaE00": 1.3387857,
+          "p95DeltaE00": 1.3387857
+        },
+        {
+          "request": [
+            110,
+            24,
+            22
+          ],
+          "medianRGB": [
+            110.0,
+            22.0,
+            23.0
+          ],
+          "medianDeltaE00": 0.3734658,
+          "p95DeltaE00": 0.3734658
+        }
+      ],
+      "apertureOutsideMaxLSB": 0,
+      "flatMaxLSB": 0,
+      "clearMaxLSB": 0,
+      "observation": {
+        "dateUTC": "2026-12-20",
+        "machineClass": "Apple M2 Max",
+        "display": "Built-in",
+        "nominalHz": 120,
+        "samplesTimed": 320,
+        "durationUS": 30958285,
+        "rasterSHA256": "34bae8d1b366dd896cded4e4cd2479f06ae2ec35b0718574b66f9c02e2aa55be",
+        "timelineSHA256": "87c6bedf6f636d421ea426fdf4371d690967fa3f129716abd2d0980b651f7f15"
+      }
+    }
+  ]
+}

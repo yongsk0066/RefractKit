@@ -1,0 +1,14 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+Scripts/calibration --check
+Scripts/check-docs
+sdk="$(xcrun --sdk macosx --show-sdk-path)"
+options=(-c release --disable-automatic-resolution -Xswiftc -warnings-as-errors
+         -Xswiftc -Xclang-linker -Xswiftc "-isysroot$sdk")
+xcrun swift test "${options[@]}"
+cd Examples/Loupe
+for target in StaticLoupe MetalLoupe; do
+    xcrun swift build "${options[@]}" --product "$target"
+done
