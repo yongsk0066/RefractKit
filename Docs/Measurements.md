@@ -93,6 +93,21 @@ selects those windows for comparison. This samples the macOS composite,
 which can differ from light emitted by a panel. It cannot establish physical
 display latency, energy use or optical accuracy on an untested display.
 
+## Inspect a transformed field
+
+Run `Scripts/loupe field` in the package root. Choose **Pair**, adjust
+**Angle** and **Scale**, then click **Inspect map**. This report measures
+differences in the stored potential across visible edges. It uses point
+units before macOS composites the glass. Switching to **Inspect vortex**
+runs a separate eight-edge fit. The reported circulation belongs to that
+synthetic field, regardless of the displayed lens.
+
+To compare with a screen observation, keep the same phase pattern, display
+configuration and lens position. Record the transform, boundary rule, source
+grid and encoding range. Measure the errors at unused points. Keep a count
+of points excluded for low contrast. The chart results above apply to the
+recorded calibration, not every shape or scale the sliders allow.
+
 ## Repeating the observation
 
 The [chart protocol](ChartProtocol.md) lists the stimulus order, sample

@@ -91,12 +91,29 @@ public enum Availability {
         let background: NSColor? = window?.backgroundColor
         // The optical calibration assumes a point in the lens is a point
         // in the window. Check both basis vectors, including ancestor views.
+        func aligned(_ matrix: CATransform3D) -> Bool {
+            if CATransform3DIsIdentity(matrix) { return true }
+            // Undoing an AppKit rotation can leave a tiny residual shear.
+            guard CATransform3DIsAffine(matrix) else { return false }
+            let m = CATransform3DGetAffineTransform(matrix)
+            return abs(m.a - 1) <= 1e-9 && abs(m.d - 1) <= 1e-9
+                && abs(m.b) <= 1e-9 && abs(m.c) <= 1e-9
+                && abs(m.tx) <= 1e-9 && abs(m.ty) <= 1e-9
+        }
         func hasUnitAxes() -> Bool {
             // Require an unrotated host chain even when two rotations
             // cancel in the conversion to window coordinates.
             var view: NSView? = parent
             while let node = view {
-                if node.frameCenterRotation != 0 { return false }
+                if node.frameCenterRotation != 0 || node.frameRotation != 0 || node.boundsRotation != 0 {
+                    return false
+                }
+                // AppKit's coordinate conversion can miss transforms that
+                // a client installed directly on its layer or its children.
+                if let layer = node.layer,
+                   !aligned(layer.transform) || !aligned(layer.sublayerTransform) {
+                    return false
+                }
                 view = node.superview
             }
             let origin = parent.convert(NSPoint.zero, to: nil)

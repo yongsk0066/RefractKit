@@ -27,6 +27,8 @@ If the host calls `requirePlacement()`, a pending exposure loses its mask
 and its map. A visible exposure can still be retired by its owner.
 
 With `RefractionView`, call `clear()` before transforming an ancestor.
+Keep the layer and sublayer transforms at identity. The check reads model
+values when the host is evaluated. It cannot follow in-flight animations.
 Display the field again after restoring the geometry or reopening a window.
 
 Keep the axes of the parent aligned with the window at one point per point.
@@ -36,6 +38,18 @@ reparenting a view. Detach before making changes that can invalidate the host.
 `warm(_:)` installs filters behind a closed aperture. It retires any visible
 exposure. It can retain a reusable static map, but releases a dynamic
 map after setup. The host still needs to place and show a field.
+
+If the first dynamic pair is late, call `prepareTranslation(at:)` on the
+main actor after warming with a reusable field. The call sets the anchor
+of the closed surface. It cannot move a pending or visible exposure. It
+returns false when no reusable map remains, after detachment or for a
+nonfinite position. Serialize it with all calls to the writer.
+
+Check `canTranslate` with the new field’s optical scale before reuse. A
+successful preflight still requires `tryTranslate` to accept the actual
+pair. If the position is out of bounds, use a regular main-actor placement
+when the field arrives. Recheck frame ownership before opening the mask.
+An earlier position alone never makes a later field ready.
 
 ## Update the shape
 
@@ -55,7 +69,8 @@ follow the [kernel](../Examples/Loupe/Sources/MetalLoupe/Loupe.metal) for
 channel order. A double-density mask requires four coverage writes per height
 sample. The two row strides can differ.
 
-Supply a fresh command buffer that retains its resources. The encoding scope
+Supply a fresh command buffer that retains its resources. Leave it
+unenqueued so you can discard the work if encoding fails. The encoding scope
 ends the encoder and appends an event signal. If the closure throws, discard
 the command. Otherwise commit it once. The caller owns the queue, generation
 checks and error handling. Keep optional parameter storage private to that
@@ -72,6 +87,9 @@ The optional `.fieldSignal` policy lets an existing renderer consume the
 field before the command completes. Choose it only when the host already
 coordinates writes, checks for command errors and handles cancellation.
 The field signal cannot guarantee that the entire command will succeed.
+Do not read or write the reservation after the encoding closure. Once the
+event signals and the last provider releases its lease, signal mode allows
+the pool to reuse the storage even if unrelated work is still in flight.
 In either mode, storage can contain data from an earlier reservation.
 Initialize every output and every parameter your kernel reads.
 

@@ -6,6 +6,7 @@ public protocol Loupe: AnyObject {
     var host: NSView { get }
     var name: String { get }
     var movable: Bool { get }
+    var controls: NSView? { get }
     func enable(policy: Availability.Policy, onError: @escaping (Error) -> Void) throws
     func move(by offset: Float)
     func disable()
@@ -13,6 +14,7 @@ public protocol Loupe: AnyObject {
 
 public extension Loupe {
     var movable: Bool { false }
+    var controls: NSView? { nil }
     func move(by offset: Float) {}
 }
 
@@ -48,11 +50,30 @@ public final class LoupeWindow: NSObject, NSApplicationDelegate, NSWindowDelegat
     }
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
+        let main = NSMenu()
+        let item = main.addItem(withTitle: demo.name, action: nil, keyEquivalent: "")
+        let commands = NSMenu(title: demo.name)
+        commands.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)),
+                         keyEquivalent: "w")
+        commands.addItem(.separator())
+        commands.addItem(withTitle: "Quit " + demo.name, action: #selector(NSApplication.terminate(_:)),
+                         keyEquivalent: "q")
+        item.submenu = commands
+        NSApplication.shared.mainMenu = main
+        chart.setAccessibilityElement(true)
+        chart.setAccessibilityRole(.image)
+        chart.setAccessibilityLabel("Loupe test chart with a grid, blue circle and reference marks")
         window.title = demo.name
         window.isReleasedWhenClosed = false
         window.colorSpace = .sRGB
-        window.center()
         guard let root = window.contentView else { return }
+        if let controls = demo.controls {
+            controls.setFrameOrigin(CGPoint(x: 0, y: chart.frame.minY))
+            chart.setFrameOrigin(CGPoint(x: 0, y: controls.frame.maxY))
+            window.setContentSize(CGSize(width: chart.frame.width, height: chart.frame.maxY))
+            root.addSubview(controls)
+        }
+        window.center()
         root.addSubview(chart)
         toggle.state = .on
         toggle.target = self
@@ -64,6 +85,12 @@ public final class LoupeWindow: NSObject, NSApplicationDelegate, NSWindowDelegat
             offset.action = #selector(move)
             offset.setAccessibilityLabel("Lens position")
             offset.frame = CGRect(x: 155, y: 52, width: 344, height: 24)
+            if demo.controls != nil {
+                let position = NSTextField(labelWithString: "Position")
+                position.frame = CGRect(x: 156, y: 54, width: 60, height: 19)
+                root.addSubview(position)
+                offset.frame = CGRect(x: 219, y: 52, width: 280, height: 24)
+            }
             root.addSubview(offset)
         }
         status.font = .systemFont(ofSize: 12)
@@ -140,10 +167,17 @@ public final class LoupeWindow: NSObject, NSApplicationDelegate, NSWindowDelegat
 
     private func report(_ error: Error) {
         suspendLens()
-        if let reason = error as? RefractionError, reason == .disabled(.unverifiedConfiguration) {
-            status.stringValue = "No matching profile. Run with --try-unverified to preview the effect."
-        } else {
-            status.stringValue = "Lens unavailable (\(error))"
+        guard let failure = error as? RefractionError, case .disabled(let reason) = failure else {
+            status.stringValue = "The lens could not load. Switch it off and on to try again."
+            return
+        }
+        status.stringValue = switch reason {
+        case .reduceTransparency: "Reduce Transparency is on."
+        case .increasedContrast: "Increase Contrast is on."
+        case .noProvider: "This build needs native glass support and macOS 26 or later."
+        case .invalidHost: "The lens needs an unscaled transparent host on one display."
+        case .profileMismatch: "The field and display profiles have different versions."
+        case .unverifiedConfiguration: "No matching profile. Run with --try-unverified to preview the effect."
         }
     }
 
@@ -192,6 +226,12 @@ public final class LoupeWindow: NSObject, NSApplicationDelegate, NSWindowDelegat
         demo.disable()
         hideOverlay()
         overlay.close()
+    }
+
+    public func applicationWillTerminate(_ notification: Notification) {
+        ready = false
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
+        suspendLens()
     }
 
     public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }

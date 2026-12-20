@@ -37,3 +37,10 @@ boundary, show only the current exposure.
 Ignore late work for a host that has closed. Retire the last visible handle,
 let any active writer finish, then detach the surface on the main actor.
 Check the new host before reattaching.
+
+## Position a closed surface
+
+After warming a surface, call `prepareTranslation(at:)` on the main actor if
+the first dynamic field is still in flight. The aperture stays closed. A
+pending or visible field prevents the move. Serialize this call with all
+uses of the surface writer and check the next placement independently.

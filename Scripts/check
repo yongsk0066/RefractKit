@@ -9,6 +9,6 @@ options=(-c release --disable-automatic-resolution -Xswiftc -warnings-as-errors
          -Xswiftc -Xclang-linker -Xswiftc "-isysroot$sdk")
 xcrun swift test "${options[@]}"
 cd Examples/Loupe
-for target in StaticLoupe MetalLoupe; do
+for target in StaticLoupe FieldLoupe MetalLoupe; do
     xcrun swift build "${options[@]}" --product "$target"
 done

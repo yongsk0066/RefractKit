@@ -30,8 +30,13 @@ Measured offsets can contain rotation that a scalar potential cannot express.
 Use ``DisplacementFit`` to inspect the remaining displacement error. Check
 `edges`, `components` and `isolatedSamples` to see how the samples connect.
 
+See <doc:TransformingFields> to rotate or resize the aperture and inspect
+the error introduced by encoding.
+
 ## Place the view
 
+The example puts the lens in a child window above the chart. It sets
+`ignoresMouseEvents` on the child so the chart keeps receiving clicks.
 Set `window.isOpaque = false`, `window.backgroundColor = .clear` and
 `window.colorSpace = .sRGB`. Size the view to the field in
 points. Once it joins the window, run `let field = try makeLoupeField()`

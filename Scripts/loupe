@@ -3,12 +3,13 @@ set -euo pipefail
 cd "$(dirname "$0")/../Examples/Loupe"
 
 usage() {
-    echo "Usage: Scripts/loupe {static|metal} [--try-unverified]" >&2
+    echo "Usage: Scripts/loupe {static|field|metal} [--try-unverified]" >&2
     exit 2
 }
 
 case "${1:-}" in
     static) name=StaticLoupe ;;
+    field) name=FieldLoupe ;;
     metal) name=MetalLoupe ;;
     *) usage ;;
 esac

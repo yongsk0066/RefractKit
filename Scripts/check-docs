@@ -16,7 +16,11 @@ def require(condition, message):
 
 
 def check_links(doc, text):
-    for url in re.findall(r"!?\[[^]]*\]\(([^)\n]*)\)", text):
+    # Only prose can contain links. Keep complete inline code spans out of
+    # the scanner so an expression like values[i](x) is not a link.
+    prose = re.sub(r"(?ms)^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?^[ \t]*\1[ \t]*$", "", text)
+    prose = re.sub(r"(`+)[^`\n]+\1", "", prose)
+    for url in re.findall(r"!?\[[^]]*\]\(([^)\n]*)\)", prose):
         try:
             check_link(doc, url)
         except ValueError as error:
@@ -33,9 +37,25 @@ for doc in sorted(docs):
 example = root / "Examples/Loupe/Sources/StaticLoupe/StaticLoupe.swift"
 body = example.read_text().split("\nfunc makeLoupeField()", maxsplit=1)[1].strip()
 demo = "import RefractKit\n\nfunc makeLoupeField() " + body
-for path in ["README.md", "Sources/RefractKit/RefractKit.docc/StaticLens.md"]:
+shapes = (root / "Examples/Loupe/Sources/FieldLoupe/Shapes.swift").read_text()
+transform = "func makeFieldPreview" + shapes.split("\nfunc makeFieldPreview", 1)[1].split("\n}\n", 1)[0] + "\n}"
+examples_by_path = {
+    "README.md": [demo, transform],
+    "Sources/RefractKit/RefractKit.docc/StaticLens.md": [demo],
+    "Sources/RefractKit/RefractKit.docc/TransformingFields.md": [transform],
+    "Docs/Fields.md": [transform],
+}
+for path, expected in examples_by_path.items():
     examples = re.findall(r"\x60{3}swift\n(.*?)\n\x60{3}", (root / path).read_text(), re.S)
-    require(examples == [demo], f"Update the static example in {path}")
+    require(examples == expected, f"Update the Swift examples in {path}")
+
+for action, name in [("static", "StaticLoupe"), ("field", "FieldLoupe"), ("metal", "MetalLoupe")]:
+    require(f"Scripts/loupe {action}\n" in (root / "README.md").read_text(),
+            f"Missing example command for {action}")
+    require(f"{action}) name={name} ;;" in (root / "Scripts/loupe").read_text(),
+            f"Unknown loupe command for {action}")
+    require((root / "Examples/Loupe/Sources" / name / f"{name}.swift").is_file(),
+            f"Missing example source for {name}")
 
 art = root / "Docs/Images/refract.png"
 require(hashlib.sha256(art.read_bytes()).hexdigest() ==
@@ -46,4 +66,4 @@ require(result.returncode == 0, "Check the changelog entries and links.")
 if issues:
     print("\n".join(issues), file=sys.stderr)
     sys.exit(1)
-print(f"Checked {len(docs)} Markdown files, static examples and illustration.")
+print(f"Checked {len(docs)} Markdown files, static and transformed examples, commands and illustration.")

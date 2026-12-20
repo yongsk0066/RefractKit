@@ -7,6 +7,7 @@ import QuartzCore
 @MainActor
 private final class GlassPlacement: NSView {
     private var origin = CGPoint.zero
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
     override var wantsUpdateLayer: Bool { true }
     override var isOpaque: Bool { false }
 
@@ -101,6 +102,8 @@ public final class RefractionSurface {
         finish.layerContentsRedrawPolicy = .onSetNeedsDisplay
         try installSubstrate(calibrated: verified)
         finish.addSubview(base)
+        carrier.setAccessibilityElement(false)
+        carrier.setAccessibilityChildren([])
         carrier.addSubview(finish)
         parent.addSubview(carrier, positioned: .below, relativeTo: front)
         var attached = false
@@ -133,9 +136,33 @@ public final class RefractionSurface {
     /// its owner retires it, places another field or detaches the surface.
     public func requirePlacement() { writer.requirePlacement() }
 
+    /// Position a closed, prewarmed carrier before its first dynamic field arrives.
+    ///
+    /// Call after `warm(_:)` with a reusable field. The aperture remains closed.
+    /// This returns false without moving a pending or visible field. A later
+    /// relative placement still checks its optical scale and translation bounds.
+    /// Serialize this call with every access to the writer.
+    public func prepareTranslation(at origin: CGPoint) -> Bool {
+        guard writer.positionWarmMap(at: origin) else { return false }
+        carrier.place(at: origin)
+        return true
+    }
+
+    private func checkedScale(for field: EncodedField, at origin: CGPoint) throws -> Double {
+        guard writer.active else { throw RefractionError.detached }
+        guard field.side == spec.side else { throw RefractionError.unsupportedLayout }
+        let scale = samplingCorrection * field.opticalScale
+        guard origin.x.isFinite, origin.y.isFinite, scale.isFinite, scale > 0 else {
+            throw RefractionError.invalidParameter("placement")
+        }
+        return scale
+    }
+
     /// Install the static filter stack with the aperture closed.
-    /// Warming an active surface retires its current exposure.
+    /// Warming an active surface retires its current exposure. A size
+    /// or optical scale rejected at preflight leaves the exposure intact.
     public func warm(_ field: EncodedField) throws {
+        _ = try checkedScale(for: field, at: .zero)
         writer.close()
         _ = try place(field, at: .zero)
         // Retain reusable static maps for the first placement. A dynamic map
@@ -186,12 +213,7 @@ public final class RefractionSurface {
     /// Place the field at an absolute origin in parent points. The returned
     /// handle controls its aperture in the caller's current transaction.
     public func place(_ field: EncodedField, at origin: CGPoint) throws -> Exposure {
-        guard writer.active else { throw RefractionError.detached }
-        guard field.side == spec.side else { throw RefractionError.unsupportedLayout }
-        let scale = samplingCorrection * field.opticalScale
-        guard origin.x.isFinite, origin.y.isFinite, scale.isFinite, scale > 0 else {
-            throw RefractionError.invalidParameter("placement")
-        }
+        let scale = try checkedScale(for: field, at: origin)
         if !field.reusable || writer.previousMap !== field.map || writer.translated || installedScale != scale {
             if let installedScale {
                 distortion.setValue(field.map, forKeyPath: "backgroundFilters.refraction.inputTexture")

@@ -49,9 +49,28 @@ import Testing
         defer { surface.detach() }
         #expect(parent.subviews.count == 2)
         #expect(parent.subviews.last === front)
+        let carrier = try #require(parent.subviews.first)
+        #expect(carrier.hitTest(NSPoint(x: 64, y: 64)) == nil)
+        #expect(!surface.prepareTranslation(at: .zero))
         try surface.warm(field)
         #expect(!surface.writer.canTranslate(to: .zero, opticalScale: field.opticalScale))
+        let start = CGPoint(x: 37, y: 81)
+        #expect(!surface.prepareTranslation(at: CGPoint(x: CGFloat.nan, y: 0)))
+        #expect(surface.prepareTranslation(at: start))
+        #expect(surface.writer.canTranslate(to: CGPoint(x: 43, y: 75), opticalScale: field.opticalScale))
+        #expect(!surface.writer.canTranslate(to: CGPoint(x: 43.1, y: 75), opticalScale: field.opticalScale))
+        #expect(!surface.writer.canTranslate(to: start, opticalScale: field.opticalScale.nextUp))
+        let reserved = try #require(surface.writer.tryTranslate(field, to: start))
+        #expect(!surface.prepareTranslation(at: .zero))
+        #expect(reserved.show(opacity: 1))
+        #expect(!surface.prepareTranslation(at: .zero))
+        reserved.retire()
+        #expect(!surface.prepareTranslation(at: start))
         let first = try surface.place(field, at: .zero)
+        #expect(first.show(opacity: 1))
+        let other = try Lens.sphericalCap(side: 80, radius: 56, aperture: 28, distance: 45, index: 1.1)
+        let wrongSize = try #require(FieldEncoder.encode(other).field)
+        #expect(throws: RefractionError.unsupportedLayout) { try surface.warm(wrongSize) }
         #expect(first.show(opacity: 1))
         #expect(surface.writer.canTranslate(to: .zero, opticalScale: field.opticalScale))
         try surface.warm(field)
@@ -63,6 +82,7 @@ import Testing
         #expect(second.show(opacity: 1))
         surface.detach()
         #expect(!second.show(opacity: 1))
+        #expect(!surface.prepareTranslation(at: .zero))
         #expect(parent.subviews.count == 1 && parent.subviews.first === front)
         second.retire()
         do {
@@ -165,6 +185,27 @@ import Testing
         parent.frameRotation = 12
         #expect(!accepted())
         parent.frameRotation = 0
+        #expect(accepted())
+        // A counter-rotation can make the final unit vectors look correct.
+        parent.frameRotation = 15
+        parent.boundsRotation = -15
+        #expect(!accepted())
+        parent.boundsRotation = 0
+        parent.frameRotation = 0
+        #expect(accepted())
+        let layer = try #require(parent.layer)
+        layer.transform = CATransform3DMakeScale(1.2, 1, 1)
+        #expect(!accepted())
+        layer.transform = CATransform3DIdentity
+        layer.sublayerTransform = CATransform3DMakeRotation(.pi / 7, 0, 0, 1)
+        #expect(!accepted())
+        layer.sublayerTransform = CATransform3DIdentity
+        #expect(accepted())
+        var transform = CATransform3DIdentity
+        transform.m34 = 1.0 / 256
+        layer.transform = transform
+        #expect(!accepted())
+        layer.transform = CATransform3DIdentity
         #expect(accepted())
         root.bounds = CGRect(x: 0, y: 0, width: 240, height: 240)
         #expect(!accepted())

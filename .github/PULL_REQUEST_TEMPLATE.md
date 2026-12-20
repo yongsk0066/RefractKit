@@ -8,3 +8,7 @@
 
 For visual changes, give the chart, system build, scale and appearance.
 For renderer changes, include the command order and failure behavior.
+
+For a field change, give the units, sampling interval, boundary rule and
+error counts. Link the matching example or regression test. State which
+of the two products you built and whether you observed the effect on screen.

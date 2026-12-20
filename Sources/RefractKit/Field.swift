@@ -20,7 +20,7 @@ public enum RefractionError: Error, Sendable, Equatable {
 /// Physical dimensions of a square surface in an unflipped AppKit host.
 public struct SurfaceSpec: Equatable, Sendable {
     /// The calibration includes sRGB transfer functions and the mask orientation.
-    public static let profileVersion = 1
+    public static let profileVersion = EncodingProfile.v1.rawValue
     public let side: Int
     public let backingScale: Int
 

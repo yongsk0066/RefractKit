@@ -2,7 +2,7 @@
 
 This is the recipe for the [recorded measurements](Measurements.md).
 It uses a test window and a separate observer. Neither the package nor
-the two loupe examples record the display.
+the three loupe examples record the display.
 
 ## Geometry
 
@@ -150,7 +150,7 @@ def digests(samples):
     return raster.hexdigest(), timeline.hexdigest()
 ```
 
-The four recorded runs on this machine have identical raster digests
+The four runs on the recorded Apple M2 Max have identical raster digests
 and four distinct timelines. The parent appearances differed, but the
 dark material and chart bytes were the same. Different fonts, devices
 or compositor versions can change a raster digest. To assess a new

@@ -63,7 +63,10 @@ public struct FieldBuffer: ~Copyable {
     /// Binds square BGRA8 and R8 output textures, runs the caller's kernels,
     /// ends encoding and appends one readiness signal on the same command.
     /// Leave the bindings intact, write every sample and let this method end
-    /// the encoder. If the closure throws, abandon the command.
+    /// the encoder. Pass a fresh, unenqueued command with retained references.
+    /// If the closure throws, abandon the command. Never use the two output
+    /// textures or the parameter buffer in later encoders. In field-signal
+    /// mode the pool can reuse them once the event fires and all leases end.
     public consuming func encode(into command: MTLCommandBuffer, mapIndex: Int, maskIndex: Int,
                                  _ body: (MTLComputeCommandEncoder) throws -> Void) throws -> FieldOutput {
         let storage = output.backing

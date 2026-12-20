@@ -13,8 +13,13 @@ Screen Recording, Accessibility or Input Monitoring permission. A host app
 can have separate permissions and data handling of its own.
 
 The examples display a chart they draw themselves. They receive window events
-and the checkbox and slider values. Neither example saves screenshots or
-persists the last setting.
+and the values of their controls. Field Loupe generates its test offsets in
+memory. The inspection buttons compare those samples and the encoded field.
+The examples neither save screenshots nor persist control values.
+
+The fitting and encoding reports use the data the caller passes to them.
+They never sample other windows. If you export a report from your own app,
+keep private measurements out of issue reports.
 
 ## What the host needs to do
 
@@ -30,3 +35,10 @@ make a separate window pass clicks through to another application.
 
 The [chart tests](Measurements.md) observe synthetic content using a separate
 test process. The observer is outside the package and the examples.
+
+## Choosing a backdrop
+
+A transparent window can show the effects of material on windows behind
+it, including windows from other apps. The renderer does not receive their
+pixels. For a predictable example or a recording, put an opaque chart you
+own behind the lens. The sample apps use this arrangement.

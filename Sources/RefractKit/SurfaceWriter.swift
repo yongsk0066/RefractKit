@@ -86,6 +86,16 @@ public final class SurfaceWriter {
         }
     }
 
+    // A warm-up keeps a reusable texture, but no aperture or live handle.
+    // Never move the carrier under a pending or visible exposure.
+    @MainActor
+    func positionWarmMap(at point: CGPoint) -> Bool {
+        guard active, currentMask == nil, displayed == nil, previousMap != nil,
+              multiplier != nil, point.x.isFinite, point.y.isFinite else { return false }
+        anchor = point
+        return true
+    }
+
     @MainActor
     func placed(_ field: EncodedField, at origin: CGPoint) -> Exposure {
         anchor = origin

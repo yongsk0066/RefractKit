@@ -18,6 +18,12 @@ Describe which area changed and whether the effect was visible with the lens off
 - If you moved the window, the settings on both screens before and after the move
 - For timing issues only, the refresh rate and how you measured the delay
 
+## Field details, if relevant
+
+Give the shape, scale, displacement rule and boundary setting. For a fit,
+use synthetic offsets and include the number of valid samples. State whether
+the difference first appears in the decoded field or on the chart.
+
 ## Reproduction
 
 List the steps using the example chart. Include a crop of that chart only if

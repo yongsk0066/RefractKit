@@ -12,3 +12,8 @@ A useful first report includes the macOS build, the package revision, the
 product in use and a minimal reproduction with the example chart. Remove
 account names, file paths, window titles and unrelated content. Do not send
 passwords, certificates or recordings of your desktop.
+
+If you can reproduce the issue with generated offsets, describe the grid
+size, boundary rule and sequence of operations. Replace measurements from
+your app with synthetic values. A field or a coverage mask can disclose
+the shape of private content.

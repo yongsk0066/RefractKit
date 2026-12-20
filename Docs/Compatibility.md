@@ -4,6 +4,11 @@ The default policy requires an exact match for the system build, point size,
 backing scale, appearance and profile version. A different patch build can
 change how the system material looks. Recheck when the window changes screens.
 
+All three [examples](../README.md#try-the-loupe) use a fixed 160-point
+surface. Changing the shape inside that surface does not register a new
+display configuration. Building fields, fitting offsets and inspecting
+quantization work without the glass provider.
+
 | macOS | Side | Backing | Appearance | Test |
 |---|---:|---:|---|---|
 | 27.4 (26D5036g) | 160 pt | 2× | Light | [2026-12-20](Measurements/26d5036g-160-2x-light.json) |

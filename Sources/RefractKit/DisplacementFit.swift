@@ -15,7 +15,7 @@ public struct DisplacementFit: Sendable {
 
 extension Lens {
     /// Fits a gradient to source offsets, measured in points from the output
-    /// pixel. Each edge targets the mean of the endpoint offsets along its axis.
+    /// sample center. Each edge targets the mean of the endpoint offsets along its axis.
     /// Its weight is the lesser endpoint confidence. Zero coverage cuts an edge.
     /// A common positive factor on the confidences does not affect the fit.
     /// Each connected component starts at zero at its lowest, leftmost sample.
@@ -190,7 +190,7 @@ private struct GradientSystem {
         // Check the equations on the actual grid. The residual in the
         // merge basis alone can give too much slack to a weak bridge.
         var product = [Double](repeating: 0, count: rhs.count)
-        let degree = diagonal.max() ?? 0
+        let rootDegree = needsTree ? sqrt(diagonal.max() ?? 0) : 0
         var norm = 0.0
         var gridAccepted = false
         func acceptable(_ values: [Double]) -> Bool {
@@ -199,10 +199,17 @@ private struct GradientSystem {
             for i in rhs.indices { norm = hypot(norm, rhs[i] - product[i]) }
             var budget = 1e-8 * original
             if needsTree, norm > budget {
-                // The load can be arbitrarily small compared with the
-                // potentials. Bound roundoff using the largest diagonal.
-                let length = values.reduce(0.0) { hypot($0, $1) }
-                budget = max(budget, 8 * Double.ulpOfOne * degree * length)
+                // Bound the weighted incidence matrix by sqrt(2 max D)
+                // and the energy by 2 xᵀDx. Unlike max(D) ||x|| this
+                // discounts huge offsets on weakly attached leaves.
+                var magnitude = 0.0
+                for i in values.indices {
+                    magnitude = hypot(magnitude, sqrt(diagonal[i]) * values[i])
+                }
+                // With a nearly disconnected column, the original load
+                // can be smaller than grid roundoff. Check translation
+                // and individual branch differences in the tree basis.
+                budget = max(budget, 8 * Double.ulpOfOne * rootDegree * magnitude)
             }
             gridAccepted = norm.isFinite && budget.isFinite && norm <= budget
             return gridAccepted
@@ -287,10 +294,40 @@ private struct TreeBasis {
         var diagonal = [Double](repeating: 0, count: parent.count)
         var rhs = diagonal
         var heights = diagonal
+        // Every edge on a branch attached to the graph at just one
+        // vertex can match its own target exactly. Peel the whole branch
+        // before forming the loads. This prevents a huge displacement
+        // at a weak tip from setting the tolerance for an ordinary cycle.
+        var degree = [UInt8](repeating: 0, count: parent.count)
+        var incident = [Int](repeating: 0, count: parent.count)
+        for (k, edge) in edges.enumerated() {
+            degree[edge.i] += 1
+            degree[edge.j] += 1
+            incident[edge.i] ^= k
+            incident[edge.j] ^= k
+        }
+        var branches = [(index: Int, neighbor: Int, difference: Double)]()
+        if limit > 0 {
+            for start in degree.indices where degree[start] == 1 {
+                var i = start
+                while degree[i] == 1 {
+                    // XOR of the remaining indices identifies the sole edge.
+                    let k = incident[i]
+                    let e = edges[k]
+                    let j = e.i == i ? e.j : e.i
+                    branches.append((i, j, e.i == i ? -e.target : e.target))
+                    degree[i] = 0
+                    degree[j] -= 1
+                    incident[j] ^= k
+                    i = j
+                }
+            }
+        }
         for e in edges {
+            let target = degree[e.i] == 0 || degree[e.j] == 0 ? 0 : e.target
             visit(e) { i, ratio in
                 diagonal[i] += abs(ratio)
-                rhs[i] += ratio * e.target
+                rhs[i] += ratio * target
             }
         }
         func integrate(_ q: [Double]) {
@@ -308,7 +345,67 @@ private struct TreeBasis {
             }
             for i in order.reversed() { references[i] = references[parent[i]] }
             for i in heights.indices { references[i] = (heights[i] - references[i]) * factor * spacing }
-            return accept(references)
+            var keptDifferences = true
+            if !branches.isEmpty {
+                // Translate first so a large group offset does not erase
+                // small differences on the recovered branch. A pin can
+                // itself be on a branch, so restore the gauge once more.
+                for b in branches.reversed() {
+                    references[b.index] = references[b.neighbor] + b.difference * spacing
+                }
+                for pin in pins {
+                    var i = pin
+                    while parent[i] != i { i = parent[i] }
+                    heights[i] = references[pin]
+                }
+                for i in order.reversed() { heights[i] = heights[parent[i]] }
+                // A pin on a peeled branch can require a second translation.
+                // Compare local differences before and after it. A large
+                // distant load can hide loss in the global equation norm.
+                // A computed zero on a cycle can carry the roundoff of
+                // adjacent samples. Estimate it before the translation,
+                // excluding the very branch that introduced the offset.
+                var rounding = [Double]()
+                if pins.contains(where: { references[$0] != 0 }) {
+                    rounding = Array(repeating: 0.0, count: parent.count)
+                    for e in edges where degree[e.i] > 0 && degree[e.j] > 0 {
+                        let ulp = max(references[e.i].ulp, references[e.j].ulp)
+                        rounding[e.i] = max(rounding[e.i], ulp)
+                        rounding[e.j] = max(rounding[e.j], ulp)
+                    }
+                }
+                for e in edges where heights[e.i] != 0 && degree[e.i] > 0 && degree[e.j] > 0 {
+                    let a = references[e.i], b = references[e.j]
+                    let shifted = (b - heights[e.j]) - (a - heights[e.i])
+                    let before = b - a
+                    let tolerance = max(1e-8 * abs(before), 8 * max(rounding[e.i], rounding[e.j]))
+                    if abs(shifted - before) > tolerance {
+                        keptDifferences = false
+                        break
+                    }
+                }
+                for i in heights.indices { references[i] -= heights[i] }
+                // A difference can disappear during back substitution,
+                // even when the component pin never moves. Unlike a cycle,
+                // each peeled edge has an independent, known target.
+                for branch in branches {
+                    let expected = branch.difference * spacing
+                    let actual = references[branch.index] - references[branch.neighbor]
+                    let tolerance = max(1e-8 * abs(expected), 8 * expected.ulp)
+                    if !actual.isFinite || !expected.isFinite
+                        || (actual == 0 && branch.difference != 0)
+                        || abs(actual - expected) > tolerance {
+                        keptDifferences = false
+                        break
+                    }
+                }
+                for pin in pins {
+                    var i = pin
+                    while parent[i] != i { i = parent[i] }
+                    heights[i] = 0
+                }
+            }
+            return accept(references) && keptDifferences
         }
 
         let result = try conjugateGradient(rhs: rhs, diagonal: diagonal, mass: weight, limit: limit,
@@ -362,11 +459,9 @@ private func conjugateGradient(rhs: [Double], diagonal: [Double], mass: [Double]
     var product = x
     let norm = sqrt(dot(rhs, rhs))
     guard norm.isFinite else { throw RefractionError.invalidParameter("fit range") }
-    // The tree combines group offsets. Don't force the last bit of a
-    // large offset to satisfy a much smaller weighted equation. The
-    // reconstructed grid must still pass its own residual check.
-    let floor = mass == nil ? 0 : 8 * Double.ulpOfOne * (peak / factor)
-    let tolerance = max(floor, 1e-10 * norm)
+    // Use the same inner product for the initial norm and residual.
+    // An unweighted peak can belong to an arbitrarily weak edge.
+    let tolerance = 1e-10 * norm
     var iterations = 0
     var last = 0.0
 
@@ -383,16 +478,39 @@ private func conjugateGradient(rhs: [Double], diagonal: [Double], mass: [Double]
         return maximum
     }
     let localTolerance = 1e-10 * precondition()
+    // Retain a roundoff allowance for cancellation within a group.
+    // Compare loads in units of the strongest merge. A residual whose
+    // square underflows cannot drive another conjugate-gradient step.
+    var precision = 0.0
+    if let mass {
+        for i in rhs.indices where mass[i] > 0 {
+            precision = max(precision, abs(rhs[i]) * (mass[i] / largestMass))
+        }
+        precision = max(32 * precision.ulp, Double.leastNonzeroMagnitude.squareRoot())
+    }
+    // Also check the active tree coordinates independently. Neither the
+    // global peak nor the mass norm alone protects a small, strong island
+    // beside an extremely large, low-confidence measurement.
+    func unresolved(_ i: Int) -> Bool {
+        let step = abs(preconditioned[i])
+        if step > localTolerance { return true }
+        guard mass != nil, diagonal[i] > 0 else { return false }
+        let scale = max(abs(x[i]), abs(rhs[i]) / diagonal[i])
+        return step > max(1e-10 * scale, precision)
+    }
+    func smallEnough(_ correction: Double) -> Bool {
+        correction <= localTolerance && (mass == nil || !x.indices.contains(where: unresolved))
+    }
     var ceiling = Double.infinity
     while true {
         var correction = precondition()
         // A small tree residual can still fail the independent grid
         // check. Preserve conjugacy in that case. Restarting each step
         // can exhaust the iteration budget along a weak column.
-        if correction <= localTolerance, sqrt(dot(residual, residual)) <= tolerance, accept(x, factor) {
+        if smallEnough(correction), sqrt(dot(residual, residual)) <= tolerance, accept(x, factor) {
             refresh()
             correction = precondition()
-            if correction <= localTolerance, sqrt(dot(residual, residual)) <= tolerance {
+            if smallEnough(correction), sqrt(dot(residual, residual)) <= tolerance {
                 if factor != 1 {
                     for i in x.indices { x[i] *= factor }
                 }
@@ -402,12 +520,12 @@ private func conjugateGradient(rhs: [Double], diagonal: [Double], mass: [Double]
             ceiling = .infinity
         }
         guard iterations < limit else { break }
-        if let mass, sqrt(dot(residual, residual)) <= tolerance, correction > localTolerance {
+        if let mass, sqrt(dot(residual, residual)) <= tolerance, !smallEnough(correction) {
             // Roundoff in a converged strong region can swamp every weak
             // equation in the dot products. Hold the stronger coordinates
             // fixed for this correction. Restart on a change of subspace.
             var largest = 0.0
-            for i in x.indices where abs(preconditioned[i]) > localTolerance {
+            for i in x.indices where unresolved(i) {
                 largest = max(largest, mass[i])
             }
             if largest != ceiling {

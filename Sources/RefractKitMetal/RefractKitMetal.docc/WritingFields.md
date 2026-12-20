@@ -40,3 +40,15 @@ The pool keeps up to two spare pairs with ordinary masks and one spare pair
 with a double-density mask. Active fields and their image providers retain
 their own storage. A slow reader can keep a pair alive after the GPU finishes.
 Set an upper bound on work in flight in the host.
+
+## Compare a compute kernel with a reference field
+
+Use the same shape, point spacing and fixed range for both paths. Compare
+the decoded gray and alpha values first. The Metal height texture stores
+BGRA bytes. The CPU field uses RGBA. Match coverage on the intended grid,
+including any doubled mask and all boundary samples. Ignore row padding
+when comparing active samples and check it separately for stray writes.
+
+Read textures only in a test harness after successful command completion.
+An estimate from the CPU encoder cannot verify what a kernel wrote or what
+the compositor displayed.

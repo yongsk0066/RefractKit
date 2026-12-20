@@ -27,6 +27,24 @@ change an exposure inside a transaction.
 - ``FieldLayout``
 - ``EncodedField``
 
+### Transform a shape
+
+- <doc:TransformingFields>
+- ``FieldGrid``
+- ``FieldTransform``
+- ``DisplacementScaling``
+
+### Measure errors
+
+- ``FitDiagnostics``
+- ``FitTopology``
+- ``Circulation``
+- ``OffsetSample``
+- ``OffsetErrors``
+- ``ErrorSummary``
+- ``EncodingProfile``
+- ``EncodingReport``
+
 ### Display a lens
 
 - <doc:CoordinatedPresentation>

@@ -10,6 +10,9 @@ let package = Package(
         .executableTarget(name: "StaticLoupe", dependencies: [
             "LoupeWindow", .product(name: "RefractKit", package: "RefractKit")
         ]),
+        .executableTarget(name: "FieldLoupe", dependencies: [
+            "LoupeWindow", .product(name: "RefractKit", package: "RefractKit")
+        ]),
         .executableTarget(name: "MetalLoupe", dependencies: [
             "LoupeWindow", .product(name: "RefractKit", package: "RefractKit"),
             .product(name: "RefractKitMetal", package: "RefractKit")

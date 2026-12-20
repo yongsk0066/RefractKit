@@ -12,6 +12,10 @@ Use one pool per point size and unified-memory device. The optional parameter
 buffer can hold input that's ready just before submission. Its lifetime ends
 with the reservation. Finish writing before commit.
 
+Changing a lens inside a fixed surface leaves the pool dimensions unchanged.
+A renderer can use the CPU field transform in RefractKit as a reference while
+testing its own kernel. The pool schedules no transform or diagnostic pass.
+
 ## Topics
 
 ### Produce a field

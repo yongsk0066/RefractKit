@@ -25,7 +25,7 @@ Scripts/reference
 ```
 
 The first command checks calibration files, documentation links and examples,
-runs the package tests and builds both demo products. The second builds a
+runs the package tests and builds all three examples. The second builds a
 DocC archive for each module in `.build/reference`. Open an archive in Xcode.
 Neither command fetches package dependencies. Use a current Xcode to run
 the examples and the complete test suite.
@@ -43,6 +43,14 @@ row order, units, spacing, range and mask convention. For a display change,
 compare the same chart with the lens off and on. Record the macOS build,
 backing scale, point size and appearance. Report weak signals and missing
 frames alongside the comparison.
+
+For a transform, test a point with a known gradient, a boundary sample and
+a negative case. Keep the two displacement rules distinct. For a fit, include
+the shape of the aperture, missing observations and a point outside the fit.
+For a renderer, exercise stale work and command failure as well as success.
+
+Keep Swift excerpts in sync with the example functions. If you add a new
+excerpt, check it against its compiled source in `Scripts/check-docs`.
 
 Only add measured configurations to [the calibration record](Calibration/Profiles.json).
 Include the matching evidence in [the measurements directory](Docs/Measurements)
