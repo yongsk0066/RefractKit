@@ -10,3 +10,7 @@ The illustration and the artwork in the loupe examples were never used
 as calibration data. Field Loupe generates its capsule, rounded tile,
 combined field and vortex from equations in the sample source. No captured
 desktop images are part of those shapes.
+
+Prism draws the chart in AppKit. Its round field and slanted capsule
+are generated from the equations in the example and the package. The
+interface snapshots describe the declarations in the two local targets.

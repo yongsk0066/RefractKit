@@ -33,6 +33,7 @@ public final class LoupeWindow: NSObject, NSApplicationDelegate, NSWindowDelegat
     private var ready = false
     private var pending = false
     private var minimizing = false
+    private var hiding = false
     private let policy: Availability.Policy = CommandLine.arguments.contains("--try-unverified")
         ? .appCompatibility : .verifiedOnly
 
@@ -144,7 +145,7 @@ public final class LoupeWindow: NSObject, NSApplicationDelegate, NSWindowDelegat
 
     @objc private func refresh() {
         guard ready else { return }
-        guard !minimizing, !window.isMiniaturized, window.isVisible,
+        guard !hiding, !minimizing, !window.isMiniaturized, window.isVisible,
               !NSApplication.shared.isHidden else {
             suspendLens()
             return
@@ -160,7 +161,8 @@ public final class LoupeWindow: NSObject, NSApplicationDelegate, NSWindowDelegat
             showOverlay()
             try demo.enable(policy: policy) { [weak self] error in self?.report(error) }
             offset.isEnabled = true
-            status.stringValue = policy == .verifiedOnly ? "Verified configuration" : "Compatibility mode"
+            let mode = policy == .verifiedOnly ? "Verified configuration" : "Compatibility mode"
+            status.stringValue = demo.controls == nil ? mode : mode + " · custom shape"
             move()
         } catch { report(error) }
     }
@@ -210,8 +212,15 @@ public final class LoupeWindow: NSObject, NSApplicationDelegate, NSWindowDelegat
         scheduleRefresh()
     }
 
-    public func applicationWillHide(_ notification: Notification) { suspendLens() }
-    public func applicationDidUnhide(_ notification: Notification) { scheduleRefresh() }
+    public func applicationWillHide(_ notification: Notification) {
+        hiding = true
+        suspendLens()
+    }
+
+    public func applicationDidUnhide(_ notification: Notification) {
+        hiding = false
+        scheduleRefresh()
+    }
 
     public func windowWillClose(_ notification: Notification) {
         guard notification.object as? NSWindow === window else {

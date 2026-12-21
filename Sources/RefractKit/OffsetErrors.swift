@@ -79,7 +79,12 @@ struct OffsetProbe {
         let high = coordinate < side - 1 && valid[i + step] ? i + step : i
         guard low != high else { return nil }
         let span = low != i && high != i ? 2 * field.spacing : field.spacing
-        return (field.potential[high] - field.potential[low]) / span
+        let a = field.potential[high], b = field.potential[low]
+        let delta = a - b
+        if delta.isFinite || span <= 1 { return delta / span }
+        // Opposite signs can overflow the numerator even if the
+        // difference in units of the sample spacing is representable.
+        return (0.5 * a - 0.5 * b) / (0.5 * span)
     }
 
     // Interpolate the estimated gradients, not the mask or the errors.

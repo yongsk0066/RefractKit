@@ -20,6 +20,46 @@
       "tested": "2026-12-20",
       "evidence": "26d5036g-160-2x-dark.json",
       "sha256": "fcc47d368955af069481df08e55a90119ccfcadce56b3d2a300b45a9b919a3e5"
+    },
+    {
+      "os": "27.4",
+      "build": "26D5036g",
+      "side": 120,
+      "backing": 2,
+      "appearance": "light",
+      "tested": "2026-12-20",
+      "evidence": "26d5036g-120-2x-light.json",
+      "sha256": "5324dee8f521d4b49d568644888d78255ee0ef41884908a676f30fc1913c019e"
+    },
+    {
+      "os": "27.4",
+      "build": "26D5036g",
+      "side": 120,
+      "backing": 2,
+      "appearance": "dark",
+      "tested": "2026-12-20",
+      "evidence": "26d5036g-120-2x-dark.json",
+      "sha256": "833a775f004234c4063c371fa58e612a0c6e9836d64f7d0a72ce545a30be0699"
+    },
+    {
+      "os": "27.4",
+      "build": "26D5036g",
+      "side": 200,
+      "backing": 2,
+      "appearance": "light",
+      "tested": "2026-12-20",
+      "evidence": "26d5036g-200-2x-light.json",
+      "sha256": "6c05f5f9d95a0aa6a6c1d5e8a6467c93d170e12548d34adeea5100b848a013f0"
+    },
+    {
+      "os": "27.4",
+      "build": "26D5036g",
+      "side": 200,
+      "backing": 2,
+      "appearance": "dark",
+      "tested": "2026-12-20",
+      "evidence": "26d5036g-200-2x-dark.json",
+      "sha256": "9d3aad50cf16c6b04930f94ce24e656b1cfa872399d963ae7db005a3be0dff41"
     }
   ]
 }

@@ -47,6 +47,7 @@ change an exposure inside a transaction.
 
 ### Display a lens
 
+- <doc:DocumentWindow>
 - <doc:CoordinatedPresentation>
 - ``RefractionView``
 - ``RefractionSurface``

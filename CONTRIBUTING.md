@@ -21,13 +21,16 @@ interfaces and a compatible system. Metal tests need a unified-memory device.
 
 ```sh
 Scripts/check
+Scripts/check-api
 Scripts/reference
 ```
 
 The first command checks calibration files, documentation links and examples,
-runs the package tests and builds all three examples. The second builds a
-DocC archive for each module in `.build/reference`. Open an archive in Xcode.
-Neither command fetches package dependencies. Use a current Xcode to run
+runs the package and Prism tests, and builds all four examples.
+The second compares [the Swift interfaces](Docs/SourceCompatibility.md)
+and package settings. The third builds a DocC archive for each module in
+`.build/reference`. Open an archive in Xcode.
+These checks use local sources. Use a current Xcode to run
 the examples and the complete test suite.
 
 When Swift 6.2 or newer targets an SDK that lacks the macOS 26 AppKit

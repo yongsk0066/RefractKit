@@ -38,16 +38,31 @@ public struct Exposure {
 }
 
 /// A single-owner interface to two dedicated Core Animation layers.
-/// Use the main actor for ordinary clients. This type is intentionally
-/// non-Sendable. A host providing its own isolation must serialize every
-/// call, including placement and retirement, and drain writes before detach.
+/// Use the main actor for this writer and every exposure. A serial queue
+/// does not make AppKit work safe. Finish placement and retirement before
+/// detaching the surface. Neither handle is Sendable.
 public final class SurfaceWriter {
     private static let animation = "refractionPair"
+    // Preserve mask membership across a missed publication. A shared
+    // transparent pixel cannot retain either of the previous field providers.
+    // If it cannot be allocated, fall back to the unmounted aperture.
+    static let transparentPixel: CGImage? = {
+        let bytes = Data(repeating: 0, count: 4)
+        guard let provider = CGDataProvider(data: bytes as CFData) else { return nil }
+        return CGImage(width: 1, height: 1, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 4,
+                       space: CGColorSpaceCreateDeviceRGB(),
+                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                       provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+    }()
+
     private let surface, gate: CALayer
+    private let emptyMask: CGImage?
     private let side: Int
     private let correction: Double
     private var anchor: CGPoint?
-    private var multiplier: Double?
+    // The relative path and the host must agree on the filter's gain.
+    // Retiring a field clears its image, leaving the installed filter intact.
+    private(set) var installedScale: Double?
     private var offset = CGPoint.zero
     private var placement: UInt64 = 0
     private var displayed: UInt64?
@@ -59,9 +74,11 @@ public final class SurfaceWriter {
     private(set) var translated = false
 
     @MainActor
-    init(surface: CALayer, aperture: CALayer, side: Int, correction: Double) {
+    init(surface: CALayer, aperture: CALayer, side: Int, correction: Double,
+         keepAperture: Bool = false) {
         self.surface = surface
         gate = aperture
+        emptyMask = keepAperture ? Self.transparentPixel : nil
         self.side = side
         self.correction = correction
     }
@@ -91,7 +108,7 @@ public final class SurfaceWriter {
     @MainActor
     func positionWarmMap(at point: CGPoint) -> Bool {
         guard active, currentMask == nil, displayed == nil, previousMap != nil,
-              multiplier != nil, point.x.isFinite, point.y.isFinite else { return false }
+              installedScale != nil, point.x.isFinite, point.y.isFinite else { return false }
         anchor = point
         return true
     }
@@ -99,7 +116,7 @@ public final class SurfaceWriter {
     @MainActor
     func placed(_ field: EncodedField, at origin: CGPoint) -> Exposure {
         anchor = origin
-        multiplier = correction * field.opticalScale
+        installedScale = correction * field.opticalScale
         setCenter(.zero)
         translated = false
         previousMap = field.reusable ? field.map : nil
@@ -115,12 +132,13 @@ public final class SurfaceWriter {
 
     // Map, carrier and mask belong to one transaction. A caller can
     // decline to show the replacement, even after a scheduled swap.
-    private func conceal() {
+    private func conceal(bridging: Bool = false) {
         removeStep()
         currentMask = nil
         if displayed != nil {
-            gate.opacity = 0
-            gate.contents = nil
+            let blank = bridging ? emptyMask : nil
+            gate.contents = blank
+            gate.opacity = blank == nil ? 0 : 1
             displayed = nil
         }
     }
@@ -136,7 +154,12 @@ public final class SurfaceWriter {
     }
 
     private func translation(to origin: CGPoint, opticalScale: Double) -> CGPoint? {
-        guard active, let anchor, multiplier == correction * opticalScale else { return nil }
+        guard installedScale == correction * opticalScale else { return nil }
+        return boundedDelta(to: origin)
+    }
+
+    private func boundedDelta(to origin: CGPoint) -> CGPoint? {
+        guard active, let anchor else { return nil }
         let delta = CGPoint(x: origin.x - anchor.x, y: origin.y - anchor.y)
         let margin = 6 * CGFloat(side) / 160
         guard abs(delta.x) <= margin, abs(delta.y) <= margin else { return nil }
@@ -154,6 +177,29 @@ public final class SurfaceWriter {
         guard side == field.side, let delta = translation(to: origin, opticalScale: field.opticalScale) else {
             return nil
         }
+        return update(field, by: delta)
+    }
+
+    // A single transaction owner can replace the field and its encoding
+    // gain together. Check the carrier before creating image providers.
+    // Revalidate after the callback before modifying either filter input.
+    @_spi(FramePlacement)
+    public func tryPlaceRelative(_ makeField: @autoclosure () -> EncodedField?,
+                                 at origin: CGPoint) -> Exposure? {
+        let serial = placement
+        guard boundedDelta(to: origin) != nil, let field = makeField(),
+              placement == serial, side == field.side, let previous = installedScale,
+              let delta = boundedDelta(to: origin) else { return nil }
+        let scale = correction * field.opticalScale
+        guard scale.isFinite, scale > 0 else { return nil }
+        if scale != previous {
+            surface.setValue(scale, forKeyPath: "backgroundFilters.refraction.inputScale")
+            installedScale = scale
+        }
+        return update(field, by: delta)
+    }
+
+    private func update(_ field: EncodedField, by delta: CGPoint) -> Exposure {
         surface.setValue(field.map, forKeyPath: "backgroundFilters.refraction.inputTexture")
         setCenter(delta)
         translated = true
@@ -186,8 +232,8 @@ public final class SurfaceWriter {
 
     // Dropping a mask alone leaves the height provider reachable via the
     // filter. Clear both on retirement, but keep the filter stack installed.
-    private func releaseField() {
-        conceal()
+    private func releaseField(bridging: Bool = false) {
+        conceal(bridging: bridging)
         if holdsTexture {
             surface.setValue(nil, forKeyPath: "backgroundFilters.refraction.inputTexture")
             holdsTexture = false
@@ -198,12 +244,15 @@ public final class SurfaceWriter {
     fileprivate func retire(_ serial: UInt64) {
         guard active, serial == placement || serial == displayed else { return }
         placement &+= 1
-        releaseField()
+        releaseField(bridging: true)
     }
 
     @MainActor
     func close() {
         releaseField()
+        // A retired aperture may still contain the transparent pixel.
+        gate.opacity = 0
+        gate.contents = nil
         requirePlacement()
     }
 

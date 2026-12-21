@@ -48,7 +48,6 @@ public final class RefractionSurface {
     private let distortion = CALayer()
     private let finish: GlassFinish
     private let carrier: GlassPlacement
-    private var installedScale: Double?
     private let sharpness: Double
     private let samplingCorrection: Double
 
@@ -88,7 +87,8 @@ public final class RefractionSurface {
         let mask = finish.aperture
         mask.frame = base.bounds
         let gate = CALayer()
-        writer = SurfaceWriter(surface: distortion, aperture: gate, side: spec.side, correction: samplingCorrection)
+        writer = SurfaceWriter(surface: distortion, aperture: gate, side: spec.side,
+                               correction: samplingCorrection, keepAperture: true)
         gate.actions = ["opacity": NSNull(), "position": NSNull(), "bounds": NSNull(),
                         "contents": NSNull(), "transform": NSNull()]
         gate.opacity = 0
@@ -214,6 +214,7 @@ public final class RefractionSurface {
     /// handle controls its aperture in the caller's current transaction.
     public func place(_ field: EncodedField, at origin: CGPoint) throws -> Exposure {
         let scale = try checkedScale(for: field, at: origin)
+        let installedScale = writer.installedScale
         if !field.reusable || writer.previousMap !== field.map || writer.translated || installedScale != scale {
             if let installedScale {
                 distortion.setValue(field.map, forKeyPath: "backgroundFilters.refraction.inputTexture")
@@ -228,7 +229,6 @@ public final class RefractionSurface {
                 guard let first = distortion.backgroundFilters?.first as? CIFilter, first.name == "refraction"
                 else { throw RefractionError.filter }
             }
-            self.installedScale = scale
         }
         carrier.place(at: origin)
         return writer.placed(field, at: origin)

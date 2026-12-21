@@ -3,6 +3,7 @@
 ## How to verify
 
 - [ ] I ran `Scripts/check` or listed the unavailable checks below.
+- [ ] I ran `Scripts/check-api` with the reference toolchain or explained any differences.
 - [ ] I checked relevant documentation and examples.
 - [ ] I updated the changelog or explained below why this change needs no entry.
 

@@ -2,30 +2,32 @@
 
 This is the recipe for the [recorded measurements](Measurements.md).
 It uses a test window and a separate observer. Neither the package nor
-the three loupe examples record the display.
+the sample apps record the display.
 
 ## Geometry
 
 Use an opaque sRGB card measuring 320 × 232 points. Put a transparent
-sRGB window above it. Center the 160 × 160 point material at (160, 116)
-on the card. The clear window can cover the display. Give the parent
+sRGB window above it. Center an S × S point material at (160, 116)
+on the card. Repeat with S = 120, 160 and 200. Give the parent
 the requested light or dark appearance. The verified material is dark in
 both cases. At 2×, a single sample covers 640 × 464 pixels. Exclude the
 cursor and all other windows.
 
 Card coordinates run right and down from the top left, in points.
-The sample at column `i` and row `j` in the central 320 × 320 pixels has
-lens coordinates `x = (i + 0.5)/2 − 80`, `y = 80 − (j + 0.5)/2`.
-For visual measurements use the open disk `x² + y² < 40²`.
-For leakage use the region `x² + y² > 58²` in the same square.
+The sample at column `i` and row `j` in the central 2S × 2S pixels has
+lens coordinates `x = (i + 0.5)/2 − S/2`, `y = S/2 − (j + 0.5)/2`.
+Use the open disk `x² + y² < (S/4)²` for the central response.
+For leakage use the region `x² + y² > (0.35S + 2)²` in the same square.
 
 ## Observation order
 
 Run the following cases from top to bottom and left to right. Start with
-no exposure. For a ramp (u, v), use `u x + v y` on the 160 × 160 grid of
-point centers. Set coverage to one inside radius 67.2 points and zero
+no exposure. For a ramp (u, v), use `u x + v y` on the S × S grid of
+point centers. Set coverage to one inside radius 0.42S points and zero
 outside. Encode with unit gain and automatic range. For `cap` use the
-[example field](../README.md#add-a-lens-to-your-app) and its fixed range.
+[example field](../README.md#add-a-lens-to-your-app) at S = 160. Scale the
+radius, aperture and distance to 0.70S, 0.35S and 90S/160. Keep the index
+at 1.1 and encode in `0...(136 × (S/160)²)`.
 
 | Cases | Requested offset (pt) or action |
 | --- | --- |
@@ -129,7 +131,7 @@ statistics per pixel before taking percentiles. An even patch can have
 identical median and 95th percentile differences.
 
 For each accepted grating sample, take only the green channel in columns
-160 through 479 and rows 72 through 391, inclusive. For all other samples
+`[320−S, 320+S)` and rows `[232−S, 232+S)`. For all other samples
 use the full card in blue, green, red order without alpha. In both cases,
 hash unsigned bytes in row-major order starting at the top left, with no
 padding, header or compression. Format the SHA-256 as 64 lowercase hex
@@ -150,8 +152,8 @@ def digests(samples):
     return raster.hexdigest(), timeline.hexdigest()
 ```
 
-The four runs on the recorded Apple M2 Max have identical raster digests
-and four distinct timelines. The parent appearances differed, but the
+At each size, the four runs on the recorded Apple M2 Max have identical
+raster digests and four distinct timelines. The parent appearances differed, but the
 dark material and chart bytes were the same. Different fonts, devices
 or compositor versions can change a raster digest. To assess a new
 configuration, compare the optical readings against the

@@ -47,13 +47,18 @@ public enum FieldEncoder {
                 }
             }
         }
-        let minPhi = field.potential.min()!
-        let maxPhi = field.potential.max()!
+        let (minPhi, maxPhi) = extrema(field.potential)
         let range = fixed ?? minPhi...maxPhi
         let span = range.upperBound - range.lowerBound
-        let strength = gain * 2 * span
+        // Put the power of two on the smaller operand when doubling
+        // the gain alone would overflow. Keep the usual order otherwise.
+        let strength = gain <= Double.greatestFiniteMagnitude * 0.5
+            ? gain * 2 * span : gain * (2 * span)
         guard span.isFinite, strength.isFinite else { throw RefractionError.invalidParameter("range") }
-        if let bad = field.potential.firstIndex(where: { !range.contains($0) }) {
+        // Only an invalid shared range needs a second scan to identify
+        // the first offending sample. The computed range always fits.
+        if (minPhi < range.lowerBound || maxPhi > range.upperBound),
+           let bad = field.potential.firstIndex(where: { !range.contains($0) }) {
             throw RefractionError.outsideRange(index: bad)
         }
         let floor = 8 * max(1, maxPhi - minPhi).ulp
@@ -95,10 +100,7 @@ public enum FieldEncoder {
                     let error = abs(height - p.height)
                     sum += error * error
                     worst = max(worst, error)
-                    pixels[4 * i] = p.gray
-                    pixels[4 * i + 1] = p.gray
-                    pixels[4 * i + 2] = p.gray
-                    pixels[4 * i + 3] = p.alpha
+                    pixels.storeBytes(of: p.rgba, toByteOffset: 4 * i, as: SIMD4<UInt8>.self)
                     masks[i] = UInt8((field.coverage[i] * 255).rounded())
                 }
             }
@@ -117,6 +119,41 @@ public enum FieldEncoder {
                                    map: map, aperture: mask, reusable: true)
         return FieldEncoding(field: encoded, rms: sqrt(sum / Double(field.potential.count)),
                              maximumError: worst, range: range)
+    }
+
+    // The grid has already passed OpticalField's nonempty and finite
+    // checks. Parallel lanes find both extrema in a single pass. Preserve
+    // the sign of the first zero when multiple equal extrema span lanes.
+    static func extrema(_ values: [Double]) -> (Double, Double) {
+        var minimum = values[0]
+        var maximum = minimum
+        let end = values.count - values.count % 4
+        values.withUnsafeBytes { bytes in
+            var low = SIMD4<Double>(repeating: minimum)
+            var high = low
+            var index = 0
+            while index < end {
+                let point = bytes.loadUnaligned(fromByteOffset: index * MemoryLayout<Double>.stride,
+                                                as: SIMD4<Double>.self)
+                low.replace(with: point, where: point .< low)
+                high.replace(with: point, where: point .> high)
+                index += 4
+            }
+            for lane in 0..<4 {
+                if low[lane] < minimum { minimum = low[lane] }
+                if high[lane] > maximum { maximum = high[lane] }
+            }
+        }
+        for k in end..<values.count {
+            let point = values[k]
+            if point < minimum { minimum = point }
+            if point > maximum { maximum = point }
+        }
+        if minimum == 0 || maximum == 0, let first = values.first(where: { $0 == 0 }) {
+            if minimum == 0 { minimum = first }
+            if maximum == 0 { maximum = first }
+        }
+        return (minimum, maximum)
     }
 
     /// A lookup table for a Metal kernel that must match CPU encoding.
@@ -139,19 +176,48 @@ public enum FieldEncoder {
     }()
 
     struct Code {
-        let gray, alpha: UInt8
+        let rgba: SIMD4<UInt8>
         let height: Double
+        var gray: UInt8 { rgba.x }
+        var alpha: UInt8 { rgba.w }
+
+        init(gray: UInt8, alpha: UInt8, height: Double) {
+            rgba = SIMD4(gray, gray, gray, alpha)
+            self.height = height
+        }
     }
 
     static let levels = EncodingProfile.v1.codeCount
 
     // Metal-only clients retain the byte table without the CPU error table.
-    static let lookup: [Code] = {
-        var result: [Code] = []
-        result.reserveCapacity(levels)
-        visitCodes { _, code in result.append(code) }
-        return result
-    }()
+    // Several ranges map to one premultiplied pair. A code is
+    // stored once with its original Double precision. One UInt16 per
+    // table entry can address all 1 + (255 * 256 / 2) possible codes.
+    struct Book: RandomAccessCollection, Sendable {
+        private let symbols: [Code]
+        private let indicesByHeight: [UInt16]
+        var startIndex: Int { 0 }
+        var endIndex: Int { indicesByHeight.count }
+
+        init() {
+            var entries: [Code] = []
+            var indices: [UInt16] = []
+            entries.reserveCapacity(32_641)
+            indices.reserveCapacity(levels)
+            visitCodes { _, code in
+                if entries.last?.height != code.height { entries.append(code) }
+                indices.append(UInt16(entries.count - 1))
+            }
+            symbols = entries
+            indicesByHeight = indices
+        }
+
+        subscript(_ index: Int) -> Code {
+            symbols[Int(indicesByHeight[index])]
+        }
+    }
+
+    static let lookup = Book()
 
     // Stable ordering chooses the first representation of an equal height
     // and the higher value at a midpoint.
@@ -164,16 +230,21 @@ public enum FieldEncoder {
             }
         }
         codes.sort { $0.height < $1.height }
-        var unique = [Code]()
-        for code in codes where code.height != unique.last?.height { unique.append(code) }
+        // Compact duplicates in place. Stable sorting preserves the first
+        // representation when two pairs decode to the same value.
+        var count = 1
+        for i in 1..<codes.count where codes[i].height != codes[count - 1].height {
+            if count != i { codes[count] = codes[i] }
+            count += 1
+        }
         var cursor = 0
         for k in 0..<levels {
             let target = Double(k) / Double(levels - 1)
-            while cursor + 1 < unique.count,
-                  abs(target - unique[cursor + 1].height) <= abs(target - unique[cursor].height) {
+            while cursor + 1 < count,
+                  abs(target - codes[cursor + 1].height) <= abs(target - codes[cursor].height) {
                 cursor += 1
             }
-            visit(k, unique[cursor])
+            visit(k, codes[cursor])
         }
     }
 }

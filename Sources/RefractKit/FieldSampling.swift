@@ -35,36 +35,50 @@ extension OpticalField {
         let count = target.side * target.side
         var values = [Double](repeating: 0, count: count)
         var aperture = values
-        for i in values.indices {
-            let center = target.point(i % target.side, i / target.side)
-            let p = source.sampleIndex(try transform.sourcePoint(for: center))
-            guard p.finite else { throw RefractionError.invalidSample("coordinates", index: i) }
-            let x = p.x, y = p.y
-            var hidden = false
-            if x < 0 || x > limit || y < 0 || y > limit {
-                switch boundary {
-                case .reject:
-                    throw RefractionError.outsideRange(index: i)
-                case .clamp:
-                    break
-                case .hide:
-                    hidden = true
-                case .constant(let exterior):
-                    values[i] = transform.gain * exterior + transform.bias
-                    continue
+        let ordinary = transform.ordinaryGrid(target)
+        let columns = ordinary ? (0..<target.side).map { transform.horizontal(target.point($0, 0).x) } : []
+        for row in 0..<target.side {
+            let offset = ordinary ? transform.vertical(target.point(0, row).y) : nil
+            for column in 0..<target.side {
+                let i = row * target.side + column
+                let point: SIMD2<Double>
+                if let offset {
+                    point = transform.inverse(columns[column], offset)
+                } else {
+                    point = try transform.sourcePoint(for: target.point(column, row))
                 }
+                let p = source.sampleIndex(point)
+                guard p.finite else { throw RefractionError.invalidSample("coordinates", index: i) }
+                var a = p.x, b = p.y
+                var hidden = false
+                if a < 0 || a > limit || b < 0 || b > limit {
+                    switch boundary {
+                    case .reject:
+                        throw RefractionError.outsideRange(index: i)
+                    case .clamp:
+                        break
+                    case .hide:
+                        hidden = true
+                    case .constant(let exterior):
+                        values[i] = transform.bias.addingProduct(transform.gain, exterior)
+                        continue
+                    }
+                    a = min(limit, max(0, a))
+                    b = min(limit, max(0, b))
+                }
+                let x = Int(a), y = Int(b)
+                let u = a - Double(x), v = b - Double(y)
+                let top = y * side
+                let bottom = min(y + 1, side - 1) * side
+                let right = min(x + 1, side - 1)
+                func sample(_ data: [Double]) -> Double {
+                    let h = (1 - u) * data[top + x] + u * data[top + right]
+                    let l = (1 - u) * data[bottom + x] + u * data[bottom + right]
+                    return (1 - v) * h + v * l
+                }
+                values[i] = transform.bias.addingProduct(transform.gain, sample(potential))
+                if !hidden { aperture[i] = sample(coverage) }
             }
-            let a = min(limit, max(0, x)), b = min(limit, max(0, y))
-            let left = Int(a), top = Int(b)
-            let right = min(left + 1, side - 1), bottom = min(top + 1, side - 1)
-            let u = a - Double(left), v = b - Double(top)
-            func sample(_ data: [Double]) -> Double {
-                let h = (1 - u) * data[top * side + left] + u * data[top * side + right]
-                let l = (1 - u) * data[bottom * side + left] + u * data[bottom * side + right]
-                return (1 - v) * h + v * l
-            }
-            values[i] = transform.gain * sample(potential) + transform.bias
-            if !hidden { aperture[i] = sample(coverage) }
         }
         return try Self(side: target.side, spacing: target.spacing, potential: values, coverage: aperture)
     }
@@ -79,7 +93,7 @@ extension OpticalField {
         }
         if let aperture { try checkCount("coverage", aperture.count, potential.count) }
         var values = potential
-        for i in values.indices { values[i] += weight * other.potential[i] }
+        for i in values.indices { values[i].addProduct(weight, other.potential[i]) }
         return try Self(side: side, spacing: spacing, potential: values, coverage: aperture ?? coverage)
     }
 }

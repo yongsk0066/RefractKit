@@ -8,12 +8,13 @@ the background. Your app never needs to capture the screen.
 
 *Illustration of refraction.* See the [chart measurements](Docs/Measurements.md)
 for the effect on macOS. If you already use the package, see
-[moving from 0.1.x to 0.2.0](Docs/Migration.md).
+[the migration notes](Docs/Migration.md).
 
 ## Try the loupe
 
-By default, the examples show a lens on macOS 27.4 (26D5036g) at 160 points
-and 2× in light or dark appearance. See the
+The loupe examples start with a 160-point lens. The default policy accepts
+120, 160 and 200 points on macOS 27.4 (26D5036g) at 2× in light or dark
+appearance. See the
 [verified configurations](Docs/Compatibility.md) for the measurement record.
 The glass provider requires Swift 6.2 or later, a macOS 26 SDK or newer
 and macOS 26 or later at runtime.
@@ -39,12 +40,28 @@ the lens is off. To try the current calibration on that build, run
 `Scripts/loupe static --try-unverified`. This keeps the material dark in
 the transparent lens window. Colors and displacement can still differ.
 
+## Move a lens over a document
+
+Run `Scripts/prism`. Drag across the grid, try **Move**, then resize the
+window. The document and lens have independent sizes. Choose **Round** for
+a spherical cap or **Ridge** for a mask and height map written by Metal.
+[Prism](Examples/Prism/README.md) uses the verified configuration table.
+Unlisted setups keep the document visible and explain why the lens is off.
+
 ## Add a lens to your app
 
-In Xcode, add the local package and link **RefractKit**. In a Swift package
-next to this checkout, use `.package(path: "../RefractKit")` and add
+Sign in with a GitHub account that can read this private repository.
+Use the same account in Xcode or configure Git access for SwiftPM.
+Copy the HTTPS URL from **Code** in this repository. Add it in Xcode and
+select version **0.10.0**. For Swift Package Manager, set `repositoryURL`
+to that URL and add `.package(url: repositoryURL, exact: "0.10.0")` to
+your dependencies. For a checkout alongside your project, use
+`.package(path: "../RefractKit")` instead.
+
+Link **RefractKit** in Xcode or add
 `.product(name: "RefractKit", package: "RefractKit")` to your target.
-The package targets macOS 14. The glass provider requires Swift 6.2 and
+Link **RefractKitMetal** only if you write fields with Metal.
+The package targets macOS 14. The glass provider requires Swift 6.2 or later and
 the macOS 26 SDK or newer. With Swift 6.2 or later and an older SDK, disable
 the provider using [the package build flag](CONTRIBUTING.md#build-and-test).
 
@@ -119,6 +136,7 @@ keeps pending slider changes separate from the visible lens.
 
 - [Choose a field and interpret fitting errors](Docs/Fields.md)
 - [Coordinate the foreground, the mask and GPU writes](Docs/Presentation.md)
+- [Source compatibility, defaults and error recovery](Docs/SourceCompatibility.md)
 - [Privacy and accessibility](Docs/Privacy.md)
 - [Build the reference documentation and run tests](CONTRIBUTING.md)
 - [Changes](CHANGELOG.md) · [Security](SECURITY.md) · [Rights](NOTICE.md)

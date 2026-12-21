@@ -38,7 +38,8 @@ public struct FieldGrid: Sendable, Equatable {
         let end = Double(side - 1)
         let tolerance = 16 * max(1, end).ulp
         func snap(_ coordinate: Double) -> Double {
-            let nearest = coordinate.rounded()
+            // A half sample is always outside the roundoff tolerance.
+            let nearest = coordinate.rounded(.toNearestOrEven)
             return abs(coordinate - nearest) <= tolerance ? nearest : coordinate
         }
         let offset = point / spacing
@@ -80,8 +81,9 @@ public struct FieldTransform: Sendable {
     public let gain, bias: Double
     /// Spectral condition number of the two-dimensional linear part.
     public let conditionNumber: Double
-    private let rowX, rowY: SIMD2<Double>
-    private let matrixScale: Double
+    private let columnX, columnY: SIMD2<Double>
+    private let matrixScale, determinant: Double
+    private let ordinary: Bool
 
     /// Accepts either orientation. Rejects a singular or unrepresentable
     /// inverse and matrices with a 2-norm condition number above 10⁸.
@@ -119,8 +121,10 @@ public struct FieldTransform: Sendable {
         self.bias = bias
         self.conditionNumber = condition
         matrixScale = scale
-        rowX = x
-        rowY = y
+        determinant = det
+        columnX = SIMD2(v.y, -u.y)
+        columnY = SIMD2(-v.x, u.x)
+        ordinary = Self.inRange(xAxis) && Self.inRange(yAxis) && Self.inRange(translation)
     }
 
     /// Scales about the origin, rotates counterclockwise in radians, then
@@ -140,39 +144,159 @@ public struct FieldTransform: Sendable {
 
     /// Maps an output point back to the input coordinate system.
     public func sourcePoint(for output: SIMD2<Double>) throws -> SIMD2<Double> {
-        let d = (output - translation) / matrixScale
-        let point = SIMD2(rowX.x * d.x + rowX.y * d.y, rowY.x * d.x + rowY.y * d.y)
+        guard output.finite else { throw RefractionError.invalidParameter("inverse position") }
+        if ordinary, Self.inRange(output) { return inverse(horizontal(output.x), vertical(output.y)) }
+        let point = inverseExtreme(output)
         guard point.finite else { throw RefractionError.invalidParameter("inverse position") }
         return point
+    }
+
+    func ordinaryGrid(_ grid: FieldGrid) -> Bool {
+        ordinary && grid.spacing >= 0x1p-199 && grid.extent <= 0x1p200
+    }
+
+    // An affine pullback shares one subtraction across a row or column.
+    struct Difference {
+        let value, high, tail: Double
+
+        init(_ value: Double, _ shift: Double, _ scale: Double) {
+            self.value = value
+            let delta = value - shift
+            let sub = value - delta
+            high = delta / scale
+            tail = ((value - (delta + sub)) + (sub - shift)) / scale
+        }
+    }
+
+    func horizontal(_ x: Double) -> Difference { Difference(x, translation.x, matrixScale) }
+    func vertical(_ y: Double) -> Difference { Difference(y, translation.y, matrixScale) }
+
+    func inverse(_ x: Difference, _ y: Difference) -> SIMD2<Double> {
+        let right = columnY * y.high
+        let low = (-right).addingProduct(columnY, SIMD2(repeating: y.high))
+        let sum = right.addingProduct(columnX, SIMD2(repeating: x.high))
+        let correction = low + (columnX * x.tail + columnY * y.tail)
+        let value = sum + correction
+        if (x.tail != 0 || y.tail != 0) && (abs(value.x) < 0x1p-32 * abs(right.x)
+                                              || abs(value.y) < 0x1p-32 * abs(right.y)) {
+            return inverseExtreme(SIMD2(x.value, y.value))
+        }
+        return value / determinant
     }
 
     /// Transports a known gradient. This is the continuous rule, before sampling.
     public func gradient(_ input: SIMD2<Double>) throws -> SIMD2<Double> {
         guard input.finite else { throw RefractionError.invalidParameter("gradient") }
         if gain == 0 { return .zero }
-        // Sum the products in a common binary exponent, then apply
-        // the gain. A single scale for both rows can erase a small tilt
-        // that is still representable after multiplication by the input.
-        func component(_ a: Double, _ b: Double) -> Double {
-            let x = input.x, y = input.y
-            let left = a != 0 && x != 0, right = b != 0 && y != 0
-            guard left || right else { return 0 }
-            let e1 = left ? a.exponent + x.exponent : -4096
-            let e2 = right ? b.exponent + y.exponent : -4096
-            let common = max(e1, e2)
-            func term(_ coefficient: Double, _ value: Double, _ power: Int) -> Double {
-                guard power > -4096 else { return 0 }
-                return Double(sign: coefficient.sign == value.sign ? .plus : .minus,
-                              exponent: power - common,
-                              significand: coefficient.significand * value.significand)
-            }
-            let sum = term(a, x, e1) + term(b, y, e2)
-            return Double(sign: gain.sign, exponent: common + gain.exponent - matrixScale.exponent,
-                          significand: gain.significand * sum)
-        }
-        let g = SIMD2(component(rowX.x, rowY.x), component(rowX.y, rowY.y))
+        let g = SIMD2(component(yAxis.y, -xAxis.y, input, gain: gain),
+                      component(-yAxis.x, xAxis.x, input, gain: gain))
         guard g.finite else { throw RefractionError.invalidParameter("gradient") }
         return g
+    }
+
+    // This bound leaves room for scaling, multiplication and the low
+    // part of a rounded product in the point loop. Zero is exact.
+    private static func inRange(_ v: SIMD2<Double>) -> Bool {
+        func ordinary(_ x: Double) -> Bool {
+            x == 0 || (abs(x) >= 0x1p-200 && abs(x) <= 0x1p200)
+        }
+        return ordinary(v.x) && ordinary(v.y)
+    }
+
+    // Four products, each with a rounding error. This slow path also
+    // covers finite input coordinates whose subtraction overflows.
+    private func inverseExtreme(_ output: SIMD2<Double>) -> SIMD2<Double> {
+        func axis(_ a: Double, _ b: Double) -> Double {
+            var sum = ProductSum()
+            sum.add(a, output.x)
+            sum.add(b, output.y)
+            sum.add(-a, translation.x)
+            sum.add(-b, translation.y)
+            guard let result = sum.leading else { return 0 }
+            return Double(sign: .plus, exponent: result.power - 2 * matrixScale.exponent,
+                          significand: result.value / determinant)
+        }
+        return SIMD2(axis(yAxis.y, -yAxis.x), axis(-xAxis.y, xAxis.x))
+    }
+
+    // Keep the gain and inverse scale out of both products. A shear
+    // too small for a normalized column can matter in the result.
+    private func component(_ a: Double, _ b: Double, _ p: SIMD2<Double>, gain: Double) -> Double {
+        let left = a != 0 && p.x != 0, right = b != 0 && p.y != 0
+        guard left || right else { return 0 }
+        let i = left ? a.exponent + p.x.exponent : -4096
+        let j = right ? b.exponent + p.y.exponent : -4096
+        let e = max(i, j)
+        let x = left ? Double(sign: a.sign == p.x.sign ? .plus : .minus,
+                              exponent: i - e, significand: a.significand) : 0
+        let y = right ? Double(sign: b.sign == p.y.sign ? .plus : .minus,
+                               exponent: j - e, significand: b.significand) : 0
+        let q = y * p.y.significand
+        let low = (-q).addingProduct(y, p.y.significand)
+        let n = q.addingProduct(x, p.x.significand) + low
+        return Double(sign: gain.sign, exponent: e + gain.exponent - 2 * matrixScale.exponent,
+                      significand: n * gain.significand / determinant)
+    }
+}
+
+// Grow a short expansion from least to most significant. A pair
+// of widely separated exponents must survive until all four terms
+// have been added, since the leading components can still cancel.
+private struct ProductSum {
+    struct Part {
+        let value: Double
+        let power: Int
+
+        init(_ v: Double, _ e: Int) {
+            value = v.sign == .minus ? -v.significand : v.significand
+            power = v == 0 ? 0 : e + v.exponent
+        }
+    }
+    private var terms: [Part] = []
+    var leading: Part? {
+        guard let last = terms.last else { return nil }
+        // A final cancellation can expose two adjacent components.
+        var value = 0.0
+        for part in terms {
+            value += Double(sign: .plus, exponent: part.power - last.power, significand: part.value)
+        }
+        return Part(value, last.power)
+    }
+
+    mutating func add(_ a: Double, _ b: Double) {
+        guard a != 0, b != 0 else { return }
+        let e = a.exponent + b.exponent
+        let x = a.sign == b.sign ? a.significand : -a.significand
+        let y = b.significand
+        let product = x * y
+        insert((-product).addingProduct(x, y), e)
+        insert(product, e)
+    }
+
+    private mutating func insert(_ value: Double, _ power: Int) {
+        guard value != 0 else { return }
+        var carry = Part(value, power)
+        var n = 0
+        for i in terms.indices {
+            var t = terms[i]
+            if carry.value == 0 { carry = t; continue }
+            if t.power > carry.power || (t.power == carry.power && abs(t.value) > abs(carry.value)) {
+                swap(&t, &carry)
+            }
+            let diff = t.power - carry.power
+            if diff >= -54 {
+                let x = Double(sign: .plus, exponent: diff, significand: t.value)
+                let total = carry.value + x
+                t = Part((carry.value - total) + x, carry.power)
+                carry = Part(total, carry.power)
+            }
+            if t.value != 0 {
+                terms[n] = t
+                n += 1
+            }
+        }
+        terms.removeLast(terms.count - n)
+        if carry.value != 0 { terms.append(carry) }
     }
 }
 

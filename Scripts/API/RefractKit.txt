@@ -1,0 +1,340 @@
+import AppKit
+import CoreImage
+import Darwin
+import Foundation
+import QuartzCore
+import Swift
+import _Concurrency
+import _StringProcessing
+import _SwiftConcurrencyShims
+public enum Availability {
+  public enum Policy : Swift::Sendable {
+    case verifiedOnly
+    case appCompatibility
+    public static func == (a: RefractKit::Availability.RefractKit::Policy, b: RefractKit::Availability.RefractKit::Policy) -> Swift::Bool
+    public func hash(into hasher: inout Swift::Hasher)
+    public var hashValue: Swift::Int {
+      get
+    }
+  }
+  public enum Appearance : Swift::Sendable {
+    case light, dark
+    public static func == (a: RefractKit::Availability.RefractKit::Appearance, b: RefractKit::Availability.RefractKit::Appearance) -> Swift::Bool
+    public func hash(into hasher: inout Swift::Hasher)
+    public var hashValue: Swift::Int {
+      get
+    }
+  }
+  public enum Reason : Swift::Error, Swift::Equatable, Swift::Sendable {
+    case reduceTransparency, increasedContrast, noProvider, invalidHost
+    case profileMismatch, unverifiedConfiguration
+    public static func == (a: RefractKit::Availability.RefractKit::Reason, b: RefractKit::Availability.RefractKit::Reason) -> Swift::Bool
+    public func hash(into hasher: inout Swift::Hasher)
+    public var hashValue: Swift::Int {
+      get
+    }
+  }
+  public enum Decision : Swift::Equatable, Swift::Sendable {
+    case available(verified: Swift::Bool)
+    case unavailable(RefractKit::Availability.RefractKit::Reason)
+    public static func == (a: RefractKit::Availability.RefractKit::Decision, b: RefractKit::Availability.RefractKit::Decision) -> Swift::Bool
+  }
+  public struct Configuration : Swift::Equatable, Swift::Sendable {
+    public let systemBuild: Swift::String
+    public let spec: RefractKit::SurfaceSpec
+    public let appearance: RefractKit::Availability.RefractKit::Appearance
+    public let profileVersion: Swift::Int
+    public init(systemBuild: Swift::String, spec: RefractKit::SurfaceSpec, appearance: RefractKit::Availability.RefractKit::Appearance, profileVersion: Swift::Int = SurfaceSpec.profileVersion)
+    public static func == (a: RefractKit::Availability.RefractKit::Configuration, b: RefractKit::Availability.RefractKit::Configuration) -> Swift::Bool
+  }
+  public struct Environment : Swift::Equatable, Swift::Sendable {
+    public let configuration: RefractKit::Availability.RefractKit::Configuration
+    public let reduceTransparency: Swift::Bool, increasedContrast: Swift::Bool, providerAvailable: Swift::Bool, validHost: Swift::Bool
+    public init(configuration: RefractKit::Availability.RefractKit::Configuration, reduceTransparency: Swift::Bool, increasedContrast: Swift::Bool, providerAvailable: Swift::Bool, validHost: Swift::Bool)
+    public static func == (a: RefractKit::Availability.RefractKit::Environment, b: RefractKit::Availability.RefractKit::Environment) -> Swift::Bool
+  }
+  public static let verifiedConfigurations: [RefractKit::Availability.RefractKit::Configuration]
+  public static var providerAvailable: Swift::Bool {
+    get
+  }
+  public static func evaluate(_ environment: RefractKit::Availability.RefractKit::Environment, policy: RefractKit::Availability.RefractKit::Policy = .verifiedOnly) -> RefractKit::Availability.RefractKit::Decision
+  @_Concurrency::MainActor public static func inspect(parent: AppKit::NSView, front: AppKit::NSView, spec: RefractKit::SurfaceSpec) -> RefractKit::Availability.RefractKit::Environment
+}
+public struct DisplacementFit : Swift::Sendable {
+  public let field: RefractKit::OpticalField
+  public let rms: Swift::Double, p95: Swift::Double, maximum: Swift::Double
+  public let coveredArea: Swift::Double
+  public let edges: Swift::Int, components: Swift::Int, isolatedSamples: Swift::Int, iterations: Swift::Int
+  public let residualNorm: Swift::Double
+}
+extension RefractKit::Lens {
+  public static func fit(side: Swift::Int, spacing: Swift::Double = 1, offsets: [Swift::SIMD2<Swift::Double>], coverage: [Swift::Double], confidence: [Swift::Double]? = nil, iterationLimit: Swift::Int? = nil) throws -> RefractKit::DisplacementFit
+}
+public struct EncodedField : Swift::Sendable {
+  public let side: Swift::Int
+  public let opticalScale: Swift::Double
+  public let layout: RefractKit::FieldLayout
+  public static func precomputed(side: Swift::Int, mapWidth: Swift::Int, rgba8: Foundation::Data, aperturePNG: Foundation::Data, opticalScale: Swift::Double) throws -> RefractKit::EncodedField
+}
+public enum EncodingProfile : Swift::Int, Swift::Sendable {
+  case v1
+  public var codeCount: Swift::Int {
+    get
+  }
+  public var bytesPerCode: Swift::Int {
+    get
+  }
+  public func codeIndex(for height: Swift::Double) throws -> Swift::Int
+  public func normalizedHeight(gray: Swift::UInt8, alpha: Swift::UInt8) throws -> Swift::Double
+  public init?(rawValue: Swift::Int)
+  public typealias RawValue = Swift::Int
+  public var rawValue: Swift::Int {
+    get
+  }
+}
+public struct EncodingReport : Swift::Sendable {
+  public let profile: RefractKit::EncodingProfile
+  public let encoding: RefractKit::FieldEncoding
+  public let normalizedHeight: RefractKit::ErrorSummary?, coverage: RefractKit::ErrorSummary?
+  public let potential: RefractKit::ErrorSummary?
+  public let edge: RefractKit::ErrorSummary?
+  public let driftPerSecond: RefractKit::ErrorSummary?
+  public let validation: RefractKit::OffsetErrors
+}
+extension RefractKit::FieldEncoder {
+  public static func analyze(_ field: RefractKit::OpticalField, range: Swift::ClosedRange<Swift::Double>? = nil, previous: (field: RefractKit::OpticalField, elapsedSeconds: Swift::Double)? = nil, validation: [RefractKit::OffsetSample] = []) throws -> RefractKit::EncodingReport
+}
+public enum RefractionError : Swift::Error, Swift::Sendable, Swift::Equatable {
+  case invalidDimension
+  case invalidParameter(Swift::String)
+  case wrongCount(Swift::String, expected: Swift::Int, actual: Swift::Int)
+  case invalidSample(Swift::String, index: Swift::Int)
+  case emptyDomain
+  case outsideRange(index: Swift::Int)
+  case excessiveGradient(index: Swift::Int)
+  case didNotConverge(iterations: Swift::Int, residual: Swift::Double)
+  case invalidImage
+  case unsupportedLayout
+  case disabled(RefractKit::Availability.RefractKit::Reason)
+  case allocation
+  case filter
+  case detached
+  public static func == (a: RefractKit::RefractionError, b: RefractKit::RefractionError) -> Swift::Bool
+}
+public struct SurfaceSpec : Swift::Equatable, Swift::Sendable {
+  public static let profileVersion: Swift::Int
+  public let side: Swift::Int
+  public let backingScale: Swift::Int
+  public init(side: Swift::Int, backingScale: Swift::Int) throws
+  public static func == (a: RefractKit::SurfaceSpec, b: RefractKit::SurfaceSpec) -> Swift::Bool
+}
+public struct FieldLayout : Swift::Sendable, Swift::Equatable {
+  public enum Format : Swift::Sendable {
+    case rgba8, bgra8, pngAlpha, r8
+    public static func == (a: RefractKit::FieldLayout.RefractKit::Format, b: RefractKit::FieldLayout.RefractKit::Format) -> Swift::Bool
+    public func hash(into hasher: inout Swift::Hasher)
+    public var hashValue: Swift::Int {
+      get
+    }
+  }
+  public let mapWidth: Swift::Int
+  public let mapBytesPerRow: Swift::Int
+  public let mapFormat: RefractKit::FieldLayout.RefractKit::Format
+  public let maskWidth: Swift::Int
+  public let maskBytesPerRow: Swift::Int
+  public let maskFormat: RefractKit::FieldLayout.RefractKit::Format
+  public static func == (a: RefractKit::FieldLayout, b: RefractKit::FieldLayout) -> Swift::Bool
+}
+public struct OpticalField : Swift::Sendable {
+  public let side: Swift::Int
+  public let spacing: Swift::Double
+  public let potential: [Swift::Double]
+  public let coverage: [Swift::Double]
+  public init(side: Swift::Int, spacing: Swift::Double = 1, potential: [Swift::Double], coverage: [Swift::Double]) throws
+}
+public struct FieldEncoding : Swift::Sendable {
+  public let field: RefractKit::EncodedField?
+  public let rms: Swift::Double, maximumError: Swift::Double
+  public let range: Swift::ClosedRange<Swift::Double>
+}
+public enum FieldEncoder {
+  public static func encode(_ field: RefractKit::OpticalField, gain: Swift::Double = 1, range fixed: Swift::ClosedRange<Swift::Double>? = nil, maximumGradient: Swift::Double? = nil) throws -> RefractKit::FieldEncoding
+  public static let heightCodes: Foundation::Data
+}
+extension RefractKit::OpticalField {
+  public enum Boundary : Swift::Sendable {
+    case reject
+    case clamp
+    case hide
+    case constant(Swift::Double)
+  }
+  public var grid: RefractKit::FieldGrid {
+    get
+  }
+  public func pullback(by transform: RefractKit::FieldTransform, on output: RefractKit::FieldGrid? = nil, boundary: RefractKit::OpticalField.RefractKit::Boundary) throws -> RefractKit::OpticalField
+  public func addingPotential(of other: RefractKit::OpticalField, weight: Swift::Double = 1, coverage aperture: [Swift::Double]? = nil) throws -> RefractKit::OpticalField
+}
+extension RefractKit::Lens {
+  public static func roundedRectangle(on grid: RefractKit::FieldGrid, size: Swift::SIMD2<Swift::Double>, cornerRadius: Swift::Double, center: Swift::SIMD2<Swift::Double> = .zero) throws -> [Swift::Double]
+}
+public struct FieldGrid : Swift::Sendable, Swift::Equatable {
+  public let side: Swift::Int
+  public let spacing: Swift::Double
+  public var extent: Swift::Double {
+    get
+  }
+  public init(side: Swift::Int, spacing: Swift::Double = 1) throws
+  public func center(column: Swift::Int, row: Swift::Int) throws -> Swift::SIMD2<Swift::Double>
+  public static func == (a: RefractKit::FieldGrid, b: RefractKit::FieldGrid) -> Swift::Bool
+}
+public enum DisplacementScaling : Swift::Sendable {
+  case relativeToShape
+  case fixedPoints
+  public func scaledPotential(_ value: Swift::Double, by scale: Swift::Double) throws -> Swift::Double
+  public static func == (a: RefractKit::DisplacementScaling, b: RefractKit::DisplacementScaling) -> Swift::Bool
+  public func hash(into hasher: inout Swift::Hasher)
+  public var hashValue: Swift::Int {
+    get
+  }
+}
+public struct FieldTransform : Swift::Sendable {
+  public let xAxis: Swift::SIMD2<Swift::Double>, yAxis: Swift::SIMD2<Swift::Double>, translation: Swift::SIMD2<Swift::Double>
+  public let gain: Swift::Double, bias: Swift::Double
+  public let conditionNumber: Swift::Double
+  public init(xAxis: Swift::SIMD2<Swift::Double>, yAxis: Swift::SIMD2<Swift::Double>, translation: Swift::SIMD2<Swift::Double> = .zero, gain: Swift::Double = 1, bias: Swift::Double = 0) throws
+  public static func similarity(scale: Swift::Double = 1, radians: Swift::Double = 0, translation: Swift::SIMD2<Swift::Double> = .zero, preserving rule: RefractKit::DisplacementScaling) throws -> RefractKit::FieldTransform
+  public func sourcePoint(for output: Swift::SIMD2<Swift::Double>) throws -> Swift::SIMD2<Swift::Double>
+  public func gradient(_ input: Swift::SIMD2<Swift::Double>) throws -> Swift::SIMD2<Swift::Double>
+}
+public struct FitDiagnostics : Swift::Sendable {
+  public enum Status : Swift::Sendable, Swift::Equatable {
+    case converged
+    case noEdges
+    case iterationLimit
+    public static func == (a: RefractKit::FitDiagnostics.RefractKit::Status, b: RefractKit::FitDiagnostics.RefractKit::Status) -> Swift::Bool
+    public func hash(into hasher: inout Swift::Hasher)
+    public var hashValue: Swift::Int {
+      get
+    }
+  }
+  public let status: RefractKit::FitDiagnostics.RefractKit::Status
+  public let iterations: Swift::Int
+  public let residualNorm: Swift::Double?
+  public let topology: RefractKit::FitTopology
+  public let fit: RefractKit::DisplacementFit?
+  public let edge: RefractKit::ErrorSummary?
+  public let horizontalEdges: RefractKit::ErrorSummary?, verticalEdges: RefractKit::ErrorSummary?
+  public let points: RefractKit::OffsetErrors
+  public let validation: RefractKit::OffsetErrors
+}
+extension RefractKit::Lens {
+  public static func analyzeFit(side: Swift::Int, spacing: Swift::Double = 1, offsets: [Swift::SIMD2<Swift::Double>], coverage: [Swift::Double], confidence: [Swift::Double]? = nil, iterationLimit: Swift::Int? = nil, validation: [RefractKit::OffsetSample] = []) throws -> RefractKit::FitDiagnostics
+}
+public struct Circulation : Swift::Sendable {
+  public let integral: RefractKit::ErrorSummary
+  public let perUnitLength: RefractKit::ErrorSummary
+}
+public struct FitTopology : Swift::Sendable {
+  public let vertices: Swift::Int, edges: Swift::Int, components: Swift::Int, isolated: Swift::Int, cells: Swift::Int, holes: Swift::Int
+  public var independentCycles: Swift::Int {
+    get
+  }
+  public let cellCirculation: RefractKit::Circulation?, holeCirculation: RefractKit::Circulation?
+}
+public enum Lens {
+  public static func heightMap(side: Swift::Int, spacing: Swift::Double = 1, heights: [Swift::Double], coverage: [Swift::Double], distance: Swift::Double, index: Swift::Double) throws -> RefractKit::OpticalField
+  public static func sphericalCap(side: Swift::Int, spacing: Swift::Double = 1, radius: Swift::Double, aperture: Swift::Double, distance: Swift::Double, index: Swift::Double) throws -> RefractKit::OpticalField
+  public static func bezel(side: Swift::Int, spacing: Swift::Double = 1, signedDistance: [Swift::Double], width: Swift::Double, height: Swift::Double, distance: Swift::Double, index: Swift::Double) throws -> RefractKit::OpticalField
+}
+public struct ErrorSummary : Swift::Sendable {
+  public let count: Swift::Int
+  public let rms: Swift::Double, p95: Swift::Double, maximum: Swift::Double
+}
+public struct OffsetSample : Swift::Sendable {
+  public let point: Swift::SIMD2<Swift::Double>, offset: Swift::SIMD2<Swift::Double>
+  public init(point: Swift::SIMD2<Swift::Double>, offset: Swift::SIMD2<Swift::Double>)
+}
+public struct OffsetErrors : Swift::Sendable {
+  public let requested: Swift::Int
+  public let horizontal: RefractKit::ErrorSummary?, vertical: RefractKit::ErrorSummary?, vector: RefractKit::ErrorSummary?
+  public var missingVectors: Swift::Int {
+    get
+  }
+}
+extension RefractKit::OpticalField {
+  public func compareOffsets(_ samples: [RefractKit::OffsetSample]) throws -> RefractKit::OffsetErrors
+}
+@_hasMissingDesignatedInitializers @_Concurrency::MainActor final public class RefractionSurface {
+  @_Concurrency::MainActor final public let spec: RefractKit::SurfaceSpec
+  @_Concurrency::MainActor final public let verified: Swift::Bool
+  @_Concurrency::MainActor final public let writer: RefractKit::SurfaceWriter
+  @_Concurrency::MainActor public static func attach(to parent: AppKit::NSView, below front: AppKit::NSView, spec: RefractKit::SurfaceSpec, policy: RefractKit::Availability.RefractKit::Policy = .verifiedOnly) throws -> RefractKit::RefractionSurface
+  @_Concurrency::MainActor final public func detach()
+  @_Concurrency::MainActor final public func requirePlacement()
+  @_Concurrency::MainActor final public func prepareTranslation(at origin: CoreFoundation::CGPoint) -> Swift::Bool
+  @_Concurrency::MainActor final public func warm(_ field: RefractKit::EncodedField) throws
+  @_Concurrency::MainActor final public func place(_ field: RefractKit::EncodedField, at origin: CoreFoundation::CGPoint) throws -> RefractKit::Exposure
+  @objc deinit
+}
+@objc @_inheritsConvenienceInitializers @_Concurrency::MainActor final public class RefractionView : AppKit::NSView {
+  @_Concurrency::MainActor @objc override final public var isOpaque: Swift::Bool {
+    @objc get
+  }
+  @_Concurrency::MainActor @objc override final public func hitTest(_ point: Foundation::NSPoint) -> AppKit::NSView?
+  @_Concurrency::MainActor @objc override dynamic public init(frame frameRect: Foundation::NSRect)
+  @available(*, unavailable)
+  @_Concurrency::MainActor @objc required dynamic public init?(coder: Foundation::NSCoder)
+  @_Concurrency::MainActor final public func display(_ field: RefractKit::EncodedField?, opacity: Swift::Float = 1, policy: RefractKit::Availability.RefractKit::Policy = .verifiedOnly) throws
+  @_Concurrency::MainActor final public func clear()
+  @_Concurrency::MainActor @objc override final public func viewWillMove(toWindow newWindow: AppKit::NSWindow?)
+  @_Concurrency::MainActor @objc override final public func viewDidMoveToWindow()
+  @_Concurrency::MainActor @objc override final public func viewDidChangeEffectiveAppearance()
+  @_Concurrency::MainActor @objc override final public func viewDidChangeBackingProperties()
+  @_Concurrency::MainActor @objc override final public var frameCenterRotation: CoreFoundation::CGFloat {
+    @objc get
+    @objc set
+  }
+  @_Concurrency::MainActor @objc override final public var frameRotation: CoreFoundation::CGFloat {
+    @objc get
+    @objc set
+  }
+  @_Concurrency::MainActor @objc override final public var boundsRotation: CoreFoundation::CGFloat {
+    @objc get
+    @objc set
+  }
+  @_Concurrency::MainActor @objc override final public func setBoundsOrigin(_ newOrigin: Foundation::NSPoint)
+  @_Concurrency::MainActor @objc override final public func setBoundsSize(_ newSize: Foundation::NSSize)
+  @_Concurrency::MainActor @objc override final public func setFrameSize(_ newSize: Foundation::NSSize)
+  @objc deinit
+}
+public struct ExposureStep : Swift::Sendable {
+  public let before: Swift::Float, after: Swift::Float
+  public let switchAt: CoreFoundation::CFTimeInterval, interval: CoreFoundation::CFTimeInterval
+  public init?(before: Swift::Float, after: Swift::Float, switchAt: CoreFoundation::CFTimeInterval, interval: CoreFoundation::CFTimeInterval)
+}
+public struct Exposure {
+  @discardableResult
+  public func show(opacity: Swift::Float) -> Swift::Bool
+  @discardableResult
+  public func show(_ step: RefractKit::ExposureStep) -> Swift::Bool
+  public func retire()
+}
+@_hasMissingDesignatedInitializers final public class SurfaceWriter {
+  final public func canTranslate(to origin: CoreFoundation::CGPoint, opticalScale: Swift::Double) -> Swift::Bool
+  final public func tryTranslate(_ field: RefractKit::EncodedField, to origin: CoreFoundation::CGPoint) -> RefractKit::Exposure?
+  @objc deinit
+}
+extension RefractKit::Availability.RefractKit::Policy : Swift::Equatable {}
+extension RefractKit::Availability.RefractKit::Policy : Swift::Hashable {}
+extension RefractKit::Availability.RefractKit::Appearance : Swift::Equatable {}
+extension RefractKit::Availability.RefractKit::Appearance : Swift::Hashable {}
+extension RefractKit::Availability.RefractKit::Reason : Swift::Hashable {}
+extension RefractKit::EncodingProfile : Swift::Equatable {}
+extension RefractKit::EncodingProfile : Swift::Hashable {}
+extension RefractKit::EncodingProfile : Swift::RawRepresentable {}
+extension RefractKit::FieldLayout.RefractKit::Format : Swift::Equatable {}
+extension RefractKit::FieldLayout.RefractKit::Format : Swift::Hashable {}
+extension RefractKit::DisplacementScaling : Swift::Equatable {}
+extension RefractKit::DisplacementScaling : Swift::Hashable {}
+extension RefractKit::FitDiagnostics.RefractKit::Status : Swift::Hashable {}
+extension RefractKit::RefractionSurface : Swift::Sendable {}

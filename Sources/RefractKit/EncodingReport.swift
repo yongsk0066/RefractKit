@@ -118,9 +118,10 @@ private struct DecodedField {
         delta.reserveCapacity(count)
         values.reserveCapacity(count)
         opacity.reserveCapacity(count)
+        let table = FieldEncoder.lookup
         for i in original.potential.indices {
             let target = 0.5 * (original.potential[i] - range.lowerBound) / span
-            let wire = FieldEncoder.lookup[EncodingProfile.v1.index(target)]
+            let wire = table[EncodingProfile.v1.index(target)]
             let mask = (original.coverage[i] * 255).rounded() / 255
             let bias = (wire.height - target) * (2 * span)
             h.append(abs(wire.height - target))

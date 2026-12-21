@@ -95,6 +95,7 @@ private final class FieldStorage: @unchecked Sendable {
     let field, mask: MTLBuffer
     let inputs: MTLBuffer?
     let rowBytes, maskRowBytes: Int
+    let doubled: Bool
     let done: MTLSharedEvent
 
     init(device: MTLDevice, edge: Int, doubled: Bool, parameterBytes: Int) throws {
@@ -124,6 +125,7 @@ private final class FieldStorage: @unchecked Sendable {
               let h = field.makeTexture(descriptor: desc, offset: 0, bytesPerRow: rowBytes),
               let a = mask.makeTexture(descriptor: expanded, offset: 0, bytesPerRow: maskRowBytes)
         else { throw RefractionError.allocation }
+        self.doubled = doubled
         self.done = done
         self.field = field
         self.mask = mask
@@ -141,75 +143,118 @@ private final class FieldCache: Sendable {
     }
 
     private struct Idle {
-        var normal: [Entry] = []
+        var recent: Entry?
+        var previous: Entry?
         var expanded: Entry?
+
+        mutating func take(doubled: Bool) -> Entry? {
+            if doubled {
+                defer { expanded = nil }
+                return expanded
+            }
+            let result = recent
+            recent = previous
+            previous = nil
+            return result
+        }
+
+        mutating func park(_ next: Entry) {
+            // No Metal property lookups while holding the idle lock.
+            if !next.backing.doubled {
+                guard previous == nil else { return }
+                previous = recent
+                recent = next
+            } else if expanded == nil {
+                expanded = next
+            }
+        }
     }
     private let idle = OSAllocatedUnfairLock(initialState: Idle())
 
     func acquire(device: MTLDevice, edge: Int, doubled: Bool, parameterBytes: Int) throws -> Entry {
-        let entry = idle.withLock { pool -> Entry? in
-            if !doubled { return pool.normal.popLast() }
-            defer { pool.expanded = nil }
-            return pool.expanded
-        }
+        let entry = idle.withLock { $0.take(doubled: doubled) }
         if let entry { return entry }
         return Entry(backing: try FieldStorage(device: device, edge: edge, doubled: doubled, parameterBytes: parameterBytes), value: 1)
     }
 
     func recycle(_ entry: Entry) {
         let pair = entry.backing
-        // Release may run before a command finishes or for a job that
-        // never ran. Drop the entry in either case, without waiting.
+        // A signal-only host can retire an unsubmitted reservation. Test
+        // the exact generation even after a successful strict completion.
         guard entry.value < UInt64.max, pair.done.signaledValue == entry.value else { return }
         let next = Entry(backing: pair, value: entry.value + 1)
-        idle.withLock { pool in
-            if pair.height.width == pair.opacity.width {
-                if pool.normal.count < 2 { pool.normal.append(next) }
-            } else if pool.expanded == nil {
-                pool.expanded = next
-            }
-        }
+        idle.withLock { $0.park(next) }
     }
 }
 
-// A host completion may run before ours. Check the live command first and
-// retain just the success bit once the command has gone away. The weak
-// reference is assigned once before encode returns the sealed output.
-private final class CompletionReceipt: @unchecked Sendable {
-    private weak var command: MTLCommandBuffer?
-    private let completed = OSAllocatedUnfairLock(initialState: false)
+// A delayed callback may keep this one reservation alive, never the pool
+// or the other idle buffers. The value is immutable once it leaves the pool.
+private struct ReturnTicket: Sendable {
+    let entry: FieldCache.Entry
+    weak var cache: FieldCache?
+
+    func recycle() { cache?.recycle(entry) }
+}
+
+// Success and the last image release can arrive in either order. Only the
+// second event can return storage. A failed or abandoned command has no
+// route to the idle cache. Do not call the driver or the cache under lock.
+private final class CompletionReceipt: Sendable {
+    private struct State {
+        weak var command: MTLCommandBuffer?
+        var success: Bool?
+        var pending: ReturnTicket?
+    }
+    // The weak MTLCommandBuffer is not Sendable. Only this lock can
+    // load it. No caller gets the command, and status is read outside
+    // the critical section so a driver callback can always enter.
+    private let completed = OSAllocatedUnfairLock(uncheckedState: State())
 
     func observe(_ command: MTLCommandBuffer) {
-        self.command = command
+        completed.withLockUnchecked { $0.command = command }
         command.addCompletedHandler { [completed] buffer in
             let success = buffer.status == .completed
-            completed.withLock { $0 = success }
+            let late = completed.withLockUnchecked { state -> ReturnTicket? in
+                state.success = success
+                defer { state.pending = nil }
+                return state.pending
+            }
+            if success { late?.recycle() }
         }
     }
 
+    func retire(_ ticket: ReturnTicket) {
+        let ready = completed.withLockUnchecked { state in
+            if let success = state.success { return success }
+            state.pending = ticket
+            return false
+        }
+        if ready { ticket.recycle() }
+    }
+
     var succeeded: Bool {
-        if let command { return command.status == .completed }
-        return completed.withLock { $0 }
+        // A host completion can run first. Consult the live status until
+        // our callback records the result, even in that narrow interval.
+        let (command, success) = completed.withLockUnchecked { ($0.command, $0.success) }
+        return success ?? (command?.status == .completed)
     }
 }
 
 /// The image and each provider retain this token independently.
 /// Core Graphics may read either data source after a frame retires.
-private final class FieldLease: @unchecked Sendable {
-    let entry: FieldCache.Entry
-    private weak var cache: FieldCache?
+private final class FieldLease: Sendable {
+    private let ticket: ReturnTicket
+    var entry: FieldCache.Entry { ticket.entry }
     let completion: CompletionReceipt?
 
     init(_ entry: FieldCache.Entry, cache: FieldCache, readiness: FieldPool.Readiness) {
-        self.entry = entry
-        self.cache = cache
+        ticket = ReturnTicket(entry: entry, cache: cache)
         completion = readiness == .commandCompletion ? CompletionReceipt() : nil
     }
 
     deinit {
-        // Abandon an incomplete strict reservation without ever waiting on it.
-        guard completion?.succeeded != false else { return }
-        cache?.recycle(entry)
+        if let completion { completion.retire(ticket) }
+        else { ticket.recycle() }
     }
 }
 
@@ -217,8 +262,14 @@ private final class FieldLease: @unchecked Sendable {
 /// readiness event. Images retain the storage even after this handle dies.
 /// Provider handles stay private. Each wraps a fixed address and exposes
 /// bytes only after the shared event signals. The lease excludes writers.
-public final class FieldOutput: @unchecked Sendable {
-    private let maskProvider, provider: CGDataProvider
+public final class FieldOutput: Sendable {
+    // CGDataProvider has no Sendable annotation. Each immutable pair
+    // remains private and only backs read-only images from one lease.
+    private struct Providers: @unchecked Sendable {
+        let height, mask: CGDataProvider
+    }
+
+    private let providers: Providers
     private let lease: FieldLease
     fileprivate var backing: FieldStorage { lease.entry.backing }
     fileprivate var value: UInt64 { lease.entry.value }
@@ -238,8 +289,8 @@ public final class FieldOutput: @unchecked Sendable {
         let token = FieldLease(entry, cache: cache, readiness: readiness)
         self.color = color
         self.lease = token
-        provider = try Self.retain(entry.backing.field, token: token)
-        maskProvider = try Self.retain(entry.backing.mask, token: token)
+        providers = try Providers(height: Self.retain(entry.backing.field, token: token),
+                                  mask: Self.retain(entry.backing.mask, token: token))
     }
 
     private static func retain(_ buffer: MTLBuffer, token: FieldLease) throws -> CGDataProvider {
@@ -264,9 +315,9 @@ public final class FieldOutput: @unchecked Sendable {
         let options = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
         guard let raster = CGImage(width: width, height: width, bitsPerComponent: 8, bitsPerPixel: 32,
             bytesPerRow: storage.rowBytes, space: color, bitmapInfo: CGBitmapInfo(rawValue: options),
-            provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent),
+            provider: providers.height, decode: nil, shouldInterpolate: true, intent: .defaultIntent),
               let mask = EncodedField.coverage(width: maskWidth, rowBytes: storage.maskRowBytes,
-                                               provider: maskProvider) else { return nil }
+                                               provider: providers.mask) else { return nil }
         let layout = FieldLayout(mapWidth: width, mapBytesPerRow: storage.rowBytes, mapFormat: .bgra8,
                                  maskWidth: maskWidth, maskBytesPerRow: storage.maskRowBytes, maskFormat: .r8)
         return EncodedField(side: width, opticalScale: opticalScale, layout: layout,

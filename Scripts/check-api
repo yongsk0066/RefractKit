@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""Compare the Swift package and both public interfaces with the reviewed snapshots."""
+import difflib
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+root = Path(__file__).resolve().parents[1]
+baseline = root / "Scripts" / "API"
+products = ("RefractKit", "RefractKitMetal")
+
+
+def run(*arguments):
+    return subprocess.check_output(["xcrun", *arguments], text=True, cwd=root)
+
+
+def package_contract():
+    package = json.loads(run("swift", "package", "dump-package"))
+    targets = [t for t in package["targets"] if t["type"] != "test"]
+    return json.dumps({
+        "tools": package["toolsVersion"]["_version"],
+        "language": package["swiftLanguageVersions"],
+        "platforms": package["platforms"],
+        "dependencies": package["dependencies"],
+        "products": [{key: p[key] for key in ("name", "type", "targets")}
+                     for p in package["products"]],
+        "targets": [{key: t[key] for key in ("name", "type", "dependencies", "settings")}
+                    for t in targets],
+    }, indent=2, sort_keys=True) + "\n"
+
+
+def declarations(module, scratch, sdk):
+    files = sorted((Path("Sources") / module).rglob("*.swift"))
+    interface = scratch / (module + ".swiftinterface")
+    # Emit the textual interface only for inspection. Clients still build
+    # from the package, with the package's original resilience settings.
+    run("swiftc", "-module-name", module, "-package-name", "refractkit",
+        "-swift-version", "6", "-target", "arm64-apple-macosx14.0",
+        "-sdk", sdk, "-parse-as-library", "-enable-library-evolution",
+        "-emit-module", "-emit-module-path", scratch / (module + ".swiftmodule"),
+        "-I", scratch, "-emit-module-interface-path", interface, *files)
+    return "".join(line for line in interface.read_text().splitlines(keepends=True)
+                   if not line.startswith("//"))
+
+
+def compare(name, current):
+    file = baseline / (name + ".txt")
+    want = file.read_text() if file.is_file() else ""
+    if current == want:
+        print(f"{name} matches the reviewed snapshot.")
+        return True
+    print("".join(difflib.unified_diff(want.splitlines(keepends=True),
+                                      current.splitlines(keepends=True),
+                                      fromfile=f"reviewed/{name}", tofile=f"current/{name}")))
+    return False
+
+
+def main():
+    print(run("swiftc", "--version").splitlines()[0])
+    print("macOS SDK", run("--sdk", "macosx", "--show-sdk-version").strip())
+    manifest_matches = compare("Package", package_contract())
+    sdk = run("--sdk", "macosx", "--show-sdk-path").strip()
+    with tempfile.TemporaryDirectory() as temp:
+        results = [compare(name, declarations(name, Path(temp), sdk)) for name in products]
+    return 0 if manifest_matches and all(results) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

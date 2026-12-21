@@ -2,6 +2,37 @@
 
 ## Unreleased
 
+## 0.10.0 - 2026-12-21
+
+### Display and compatibility
+
+- The default policy now accepts 120, 160 and 200-point squares on the
+  [verified configurations](Docs/Compatibility.md). If your app previously
+  used a 120 or 200-point square to hide the lens, call `clear()` explicitly.
+  See the [migration notes](Docs/Migration.md#from-02x).
+- The surface releases the height map and mask together. Between fields,
+  a transparent mask keeps the aperture closed.
+- A Metal buffer can return to the pool only after GPU work has finished
+  and the last reader has released its image. Releasing the pool frees
+  idle buffers even while a command is still running.
+
+### Field calculations
+
+- Preserve small differences between large coordinates when transforming
+  a field. Handle very large and very small height ranges during encoding.
+- Store repeated height codes once. Use a compact grid for dense fits
+  with uniform confidence. Weighted and sparse fits keep their edge lists.
+
+### Examples and tests
+
+- Move a lens over a resizable document in [Prism](Examples/Prism/README.md).
+  Drag the lens or use Option and the arrow keys. Prism pauses the sweep
+  when the lens crosses a display edge. The Ridge example submits one
+  command at a time and discards results for a previous attachment.
+- Run `Scripts/check-api` to compare public signatures, default arguments,
+  actor annotations and the package dependency graph with the
+  [source compatibility records](Docs/SourceCompatibility.md).
+
 ## 0.2.0 - 2026-12-20
 
 - Preserve small off-axis terms in `FieldTransform.gradient(_:)` and improve

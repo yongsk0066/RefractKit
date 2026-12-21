@@ -57,6 +57,16 @@ for action, name in [("static", "StaticLoupe"), ("field", "FieldLoupe"), ("metal
     require((root / "Examples/Loupe/Sources" / name / f"{name}.swift").is_file(),
             f"Missing example source for {name}")
 
+for doc in ("README.md", "Examples/Prism/README.md"):
+    require("Scripts/prism" in (root / doc).read_text(), f"Missing Prism command in {doc}")
+require((root / "Examples/Prism/Sources/Prism/Prism.swift").is_file(), "Missing Prism source")
+prism = root / "Scripts/prism"
+require(prism.is_file() and "--product Prism" in prism.read_text() and 'exec "$bin/Prism"' in prism.read_text(),
+        "Check the Prism build and launch command.")
+for name in ("Package", "RefractKit", "RefractKitMetal"):
+    require((root / "Scripts/API" / f"{name}.txt").is_file(), f"Missing {name} source snapshot")
+require((root / "Scripts/check-api").is_file(), "Missing interface check")
+
 art = root / "Docs/Images/refract.png"
 require(hashlib.sha256(art.read_bytes()).hexdigest() ==
         "7b482627f260f5ac22637f8a5f742c6b0c8f3a1c71a07b4db1dbcd998398d90c",

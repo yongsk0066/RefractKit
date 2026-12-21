@@ -36,13 +36,29 @@ runs to the precision shown here.
 | Largest patch median | 1.369 ΔE00 |
 | Largest channel change beyond the 2 pt guard, or after clearing | 0 of 255 |
 
+We repeated the protocol at 120 and 200 points on the same build, in
+light, dark, dark, light order at each size. Each row below uses 320
+observations per run. Errors are in points. Contrast is the median ratio
+of the 8-point grating amplitudes. The last column counts positions per
+axis in the central disk. All positions passed the signal threshold.
+
+| Side (pt) | Horizontal gain | Vertical gain | Largest diagonal error | 112 pt p95 | 24 pt p95 | Contrast | Positions |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 120 | 0.997 | 1.001 | 0.033 | 0.417 | 0.093 | 90.45% | 11,304 |
+| 200 | 0.990 | 0.995 | 0.051 | 0.421 | 0.131 | 90.69% | 31,428 |
+
+The 2-point guard and cleared background matched the reference in all
+eight additional runs. These rows qualify square materials. Resizing the
+document in [Prism](../Examples/Prism/README.md) leaves that square
+unchanged. A custom aperture still needs its own visual checks.
+
 The default policy uses the dark system material for the glass view in both
 appearances. The parent window retains its own appearance. The
 `.appCompatibility` policy inherits the host appearance for the glass too.
 It reports an unverified result even on a listed build. In an earlier
 light-appearance check, an input gray of 128 reached 187 and a gray of 208
 clipped to 255. With the default material, we measured 129 and 208.
-The examples use a dark overlay for an explicit unverified trial so the
+The Loupe examples use a dark overlay for an explicit unverified trial so the
 compatibility policy inherits the intended material. An application that
 leaves the overlay light can see the clipping above.
 
@@ -64,7 +80,7 @@ Invert the vertical sign for image rows that increase downward.
 Use a 112-point grating to reduce phase ambiguity. Check smaller offsets
 against a 24-point grating. Use the 8-point grating for contrast because
 larger offsets can wrap. Exclude points with an amplitude below 16.4 on
-either axis of the baseline or the lens and report the count. The cap had
+either axis of the baseline or the lens and report the count. The 160-point cap had
 20,108 valid positions and zero exclusions on each grating in the central
 40-point radius. Pool the two axes for contrast.
 
@@ -84,8 +100,8 @@ measured and requested vectors at each valid position.
 Use even gray and colored patches to check for tint. Convert the sRGB samples
 to Lab with a D65 white point. For each patch, take the median CIEDE2000
 difference in the same central disk. Inspect the edge separately with lines,
-a checkerboard and a colored grid. Check for changes past a radius of 58
-points, two points outside the aperture. Compare the full square with a flat
+a checkerboard and a colored grid. Check for changes more than two points
+outside the aperture. Compare the full square with a flat
 field and after clearing the lens.
 
 The tests use separate chart and overlay windows. An independent observer
@@ -111,14 +127,15 @@ recorded calibration, not every shape or scale the sliders allow.
 ## Repeating the observation
 
 The [chart protocol](ChartProtocol.md) lists the stimulus order, sample
-coordinates and digest format. The chart occupied a 320 × 232 pt window with a centered 160 pt overlay.
+coordinates and digest format. Center a square lens of side S on the
+320 × 232 pt chart. The window size stays constant across runs.
 A separate test process limited the composite to those two windows.
 Keep the leftmost 18 points clear for a stale-chart check. Wait at least
 82 ms after each chart change. For a grating, compare this strip with the
 requested wave. Retry if its mean absolute channel error reaches 3 of 255.
 
-Sample ramps at the centers of a 160 × 160 grid. For an offset `(u, v)` use
-`u × x + v × y` relative to the center, coverage one within 67.2 points and
+Sample ramps at the centers of an S × S grid. For an offset `(u, v)` use
+`u × x + v × y` relative to the center, coverage one within 0.42S points and
 zero elsewhere. Use the full range of the ramp for encoding. Use all three
 periods for the horizontal and vertical +1 pt ramps, the first diagonal,
 the reference chart, the cap and the cleared overlay. The other ramps and
@@ -150,7 +167,7 @@ the disk and two pooled contrast samples per valid position. The summary
 does not identify the axis of each sample. The affine offset,
 contrast and worst-patch limits were added during review after inspecting
 these recordings. They are regression checks for subsequent measurements.
-A pass on these four runs cannot predict results on another model or build.
+A pass on these twelve runs cannot predict results on another model or build.
 
 | Check | Limit |
 | --- | ---: |

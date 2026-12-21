@@ -6,6 +6,11 @@ import Testing
 @testable import RefractKit
 import RefractKitMetal
 
+@Test func maskDensityContract() {
+    #expect(FieldPool.MaskScale.single.rawValue == 1)
+    #expect(FieldPool.MaskScale.double.rawValue == 2)
+}
+
 @Suite(.enabled(if: MTLCreateSystemDefaultDevice()?.hasUnifiedMemory == true))
 struct FieldPoolTests {
     private struct Fixture {
@@ -254,4 +259,91 @@ struct FieldPoolTests {
         #expect(permitted)
         #expect(field.isReady)
     }
+
+    @Test func earlyReleaseIsRecycledOnlyAfterCompletion() throws {
+        let f = try Fixture()
+        let gate = try #require(f.device.makeSharedEvent())
+        for mode in [FieldPool.MaskScale.single, .double] {
+            for _ in 0..<16 {
+                let next = gate.signaledValue + 1
+                let command = try #require(f.queue.makeCommandBuffer())
+                let marker: MTLBuffer = try autoreleasepool {
+                    command.encodeWaitForEvent(gate, value: next)
+                    let reservation = try f.pool.reserve(maskScale: mode)
+                    guard let buffer = reservation.parameters else { throw RefractionError.allocation }
+                    let output = try reservation.encode(into: command, mapIndex: 1, maskIndex: 3) { encoder in
+                        encoder.setComputePipelineState(f.pipeline)
+                        let side = f.pool.side * mode.rawValue
+                        encoder.dispatchThreads(MTLSize(width: side, height: side, depth: 1),
+                                                threadsPerThreadgroup: MTLSize(width: 4, height: 4, depth: 1))
+                    }
+                    command.commit()
+                    #expect(!output.isReady)
+                    return buffer
+                }
+                do {
+                    defer { gate.signaledValue = next }
+                    let other = try f.pool.reserve(maskScale: mode)
+                    guard let fresh = other.parameters else { throw RefractionError.allocation }
+                    #expect(marker !== fresh)
+                }
+                command.waitUntilCompleted()
+                try #require(command.status == .completed)
+                try autoreleasepool {
+                    let (handle, after) = try f.submit(mode, commit: true)
+                    #expect(marker === after)
+                    #expect(handle.isReady)
+                }
+            }
+        }
+    }
+
+    @Test func aDelayedConsumerCanOutliveItsPool() throws {
+        weak var pool: FieldPool?
+        let delayed: EncodedField = try autoreleasepool {
+            let f = try Fixture(side: 33)
+            pool = f.pool
+            let (handle, _) = try f.submit(.double, commit: true)
+            return try #require(handle.encodedField(opticalScale: 2))
+        }
+        #expect(pool == nil)
+        // Render only after the pool and output are gone. Each provider
+        // must remain usable without a live command buffer or host.
+        let image = delayed.map.cropped(to: CGRect(x: 4, y: 4, width: 24, height: 24))
+        let color = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        var row = [UInt8](repeating: 0, count: 24 * 4)
+        let context = CIContext(options: [.cacheIntermediates: false])
+        row.withUnsafeMutableBytes { bytes in
+            context.render(image, toBitmap: bytes.baseAddress!, rowBytes: bytes.count,
+                           bounds: CGRect(x: 4, y: 6, width: 24, height: 1), format: .RGBA8, colorSpace: color)
+        }
+        #expect(row[0] > 15 && row[0] < 45)
+        #expect(row[92] > 192 && row[92] < 224)
+        let mask = try #require(delayed.aperture.dataProvider?.data) as Data
+        #expect(mask[0] == 255)
+        #expect(mask[65 * delayed.layout.maskBytesPerRow + 65] == 255)
+    }
+
+    @Test func simultaneousReadersCannotReturnTheSameStorageTwice() throws {
+        let f = try Fixture(side: 33)
+        for _ in 0..<8 {
+            let marker: MTLBuffer = try autoreleasepool {
+                let (handle, owner) = try f.submit(.single, commit: true)
+                DispatchQueue.concurrentPerform(iterations: 32) { _ in
+                    autoreleasepool {
+                        let field = handle.encodedField(opticalScale: 1)
+                        #expect(field?.layout.mapWidth == 33)
+                        #expect(field?.aperture.width == 33)
+                    }
+                }
+                return owner
+            }
+            let a = try f.pool.reserve()
+            let b = try f.pool.reserve()
+            guard let first = a.parameters, let second = b.parameters else { throw RefractionError.allocation }
+            #expect(marker === first)
+            #expect(first !== second)
+        }
+    }
+
 }

@@ -4,6 +4,7 @@ import Testing
 @Suite struct EncodingReportTests {
     @Test func everyCodeRoundTrips() throws {
         let profile = EncodingProfile.v1
+        #expect(profile.rawValue == 1)
         let data = FieldEncoder.heightCodes
         #expect(profile.rawValue == SurfaceSpec.profileVersion)
         #expect(data.count == profile.codeCount * profile.bytesPerCode)

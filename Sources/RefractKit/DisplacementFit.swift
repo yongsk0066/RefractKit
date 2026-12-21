@@ -38,36 +38,66 @@ extension Lens {
             throw RefractionError.invalidParameter("spacing or iterationLimit")
         }
         var weights = [Double](repeating: 0, count: count)
+        var reference = 0.0
+        var uniform = true
+        var active = 0
+        var peak = 0.0
         for i in 0..<count {
             let w = confidence?[i] ?? 1
             guard w.isFinite, w >= 0 else { throw RefractionError.invalidSample("confidence", index: i) }
             guard offsets[i].x.isFinite, offsets[i].y.isFinite else {
                 throw RefractionError.invalidSample("offsets", index: i)
             }
-            if coverage[i] > 0 { weights[i] = w }
+            if coverage[i] > 0 && w > 0 {
+                weights[i] = w
+                peak = max(peak, abs(offsets[i].x), abs(offsets[i].y))
+                if reference == 0 { reference = w }
+                if reference != w { uniform = false }
+                active += 1
+            }
         }
         guard coverage.contains(where: { $0 > 0 }) else { throw RefractionError.emptyDomain }
 
+        // CG rescales the residual, but cannot recover a nonzero load
+        // that already rounded to zero in the incidence matrix. Work in
+        // grid units for extreme pitches and lift tiny displacements by
+        // an exact power of two before averaging either pair of samples.
+        let units = FitUnits(spacing: spacing, peak: peak)
+        let measured = units.adjust(offsets, weights: weights)
+        let pitch = units.pitch
+        let inverse = 1 / pitch
         var system = GradientSystem(count: count)
-        system.edges.reserveCapacity(2 * weights.lazy.filter { $0 > 0 }.count)
+        // Keep the sparse graph for uneven weights and sparse domains.
+        if uniform && active * 4 >= count && count >= 64 {
+            system.grid = UniformStencil(side: side, scale: inverse)
+        } else {
+            system.edges.reserveCapacity(2 * active)
+        }
         for i in 0..<count where weights[i] > 0 {
             if i % side < side - 1 {
-                system.add(i, i + 1, weights, offsets, axis: 0)
+                system.add(i, i + 1, weights, measured, axis: 0, scale: inverse)
             }
             // The next row is below us. Orient this edge upward.
-            if i >= side { system.add(i, i - side, weights, offsets, axis: 1) }
+            if i >= side { system.add(i, i - side, weights, measured, axis: 1, scale: inverse) }
         }
-        let largest = try system.assemble(scale: scale, peaks: &weights)
+        let largest = system.grid != nil ? reference :
+            try system.assemble(scale: inverse, physical: scale, peaks: &weights)
         let areas = system.pinComponents(side: side, coverage: coverage)
-        let solution = try system.solve(limit: limit, spacing: spacing)
-        let field = try OpticalField(side: side, spacing: spacing, potential: solution.values, coverage: coverage)
+        let solution: (values: [Double], iterations: Int, norm: Double)
+        do {
+            solution = try system.solve(limit: limit, spacing: pitch)
+        } catch RefractionError.didNotConverge(let count, let norm) {
+            throw RefractionError.didNotConverge(iterations: count, residual: units.load(norm))
+        }
+        let potential = units.restore(solution.values)
+        let field = try OpticalField(side: side, spacing: spacing, potential: potential, coverage: coverage)
         var errors = [Double]()
-        errors.reserveCapacity(system.edges.count)
+        errors.reserveCapacity(system.grid?.count ?? system.edges.count)
         var errorNorm = 0.0
         let rootWeight = sqrt(largest)
         var weight = 0.0
-        for e in system.edges {
-            let error = abs((solution.values[e.j] - solution.values[e.i]) * scale - e.target)
+        system.visitEdges(offsets: measured, weight: largest) { e in
+            let error = abs((potential[e.j] - potential[e.i]) * scale - units.target(e.target))
             errors.append(error)
             // Taking both roots before division retains contributions even
             // when the full weight ratio underflows between islands.
@@ -84,7 +114,45 @@ extension Lens {
             p95: errors.isEmpty ? 0 : errors[(95 * errors.count - 1) / 100],
             maximum: errors.last ?? 0, coveredArea: area, edges: errors.count,
             components: areas.connected, isolatedSamples: areas.isolated,
-            iterations: solution.iterations, residualNorm: solution.norm)
+            iterations: solution.iterations, residualNorm: units.load(solution.norm))
+    }
+}
+
+// Keep dimensional conversion out of the iteration and matrix kernels.
+private struct FitUnits {
+    let pitch, length: Double
+    let lifted: Bool
+
+    init(spacing: Double, peak: Double) {
+        lifted = peak != 0 && peak < 0x1p-512
+        let rescale = spacing < 0x1p-320 || spacing > 0x1p320
+        pitch = rescale ? 1 : spacing
+        length = rescale ? spacing : 1
+    }
+
+    func adjust(_ offsets: [SIMD2<Double>], weights: [Double]) -> [SIMD2<Double>] {
+        if !lifted { return offsets }
+        return offsets.indices.map { weights[$0] == 0 ? .zero : offsets[$0] * 0x1p512 }
+    }
+
+    func target(_ value: Double) -> Double { lifted ? value * 0x1p-512 : value }
+
+    func load(_ norm: Double) -> Double {
+        if length == 1 { return target(norm) }
+        // Applying the physical scale first or last can lose range.
+        guard norm != 0, norm.isFinite else { return norm }
+        return Double(sign: .plus, exponent: norm.exponent - length.exponent - (lifted ? 512 : 0),
+                      significand: norm.significand / length.significand)
+    }
+
+    func restore(_ values: [Double]) -> [Double] {
+        if !lifted && length == 1 { return values }
+        return values.map { v in
+            if !lifted { return length * v }
+            if length == 1 || v == 0 || !v.isFinite { return target(v) }
+            return Double(sign: v.sign, exponent: v.exponent + length.exponent - 512,
+                          significand: v.significand * length.significand)
+        }
     }
 }
 
@@ -94,12 +162,33 @@ private struct GradientSystem {
         let target, weight: Double
         var conductance = 0.0
     }
+    var grid: UniformStencil?
     var edges = [Edge]()
     var rhs: [Double]
     var diagonal: [Double]
     var parent: [Int]
     var pins = [Int]()
     var needsTree = false
+
+    // The uniform graph has no stored edge list. Recreate the targets
+    // once when reporting errors, in the same order used by assembly.
+    func visitEdges(offsets: [SIMD2<Double>], weight: Double, _ body: (Edge) -> Void) {
+        guard let grid else {
+            for e in edges { body(e) }
+            return
+        }
+        for (i, mask) in grid.neighbors.enumerated() {
+            if mask & UniformStencil.right != 0 {
+                let x = offsets[i].x * 0.5 + offsets[i + 1].x * 0.5
+                body(Edge(i: i, j: i + 1, target: x, weight: weight))
+            }
+            if mask & UniformStencil.up != 0 {
+                let j = i - grid.side
+                let y = offsets[i].y * 0.5 + offsets[j].y * 0.5
+                body(Edge(i: i, j: j, target: y, weight: weight))
+            }
+        }
+    }
 
     init(count: Int) {
         rhs = [Double](repeating: 0, count: count)
@@ -117,11 +206,23 @@ private struct GradientSystem {
     }
 
     mutating func add(_ i: Int, _ j: Int, _ weights: [Double], _ offsets: [SIMD2<Double>],
-                      axis: Int) {
+                      axis: Int, scale: Double) {
         let weight = min(weights[i], weights[j])
         guard weight > 0 else { return }
         let target = offsets[i][axis] * 0.5 + offsets[j][axis] * 0.5
-        edges.append(Edge(i: i, j: j, target: target, weight: weight))
+        // All positive confidences are identical in the stencil path.
+        // Dividing by the component maximum therefore gives exactly one.
+        if grid != nil {
+            grid?.connect(i, j, axis: axis)
+            let value = scale * target
+            let w = scale * scale
+            rhs[i] -= value
+            rhs[j] += value
+            diagonal[i] += w
+            diagonal[j] += w
+        } else {
+            edges.append(Edge(i: i, j: j, target: target, weight: weight))
+        }
         let a = root(i)
         let b = root(j)
         if a != b { parent[b] = a }
@@ -129,7 +230,7 @@ private struct GradientSystem {
 
     // Ignore isolated vertices when choosing a scale. Reuse the sample weights
     // as scratch now that every edge has its original confidence.
-    mutating func assemble(scale: Double, peaks: inout [Double]) throws -> Double {
+    mutating func assemble(scale: Double, physical: Double, peaks: inout [Double]) throws -> Double {
         for i in peaks.indices { peaks[i] = 0 }
         var largest = 0.0
         for edge in edges {
@@ -141,7 +242,8 @@ private struct GradientSystem {
             let e = edges[k]
             let w = e.weight / peaks[root(e.i)]
             let conductance = w * scale * scale
-            guard conductance.isFinite, conductance > 0 else {
+            let physicalWeight = w * physical * physical
+            guard physicalWeight.isFinite, physicalWeight > 0 else {
                 throw RefractionError.invalidParameter("weight range")
             }
             if w <= 1e-3 { needsTree = true }
@@ -173,11 +275,15 @@ private struct GradientSystem {
 
     // Evaluate BᵀWB without storing the matrix or allocating a new workspace.
     func apply(_ x: [Double], to result: inout [Double]) {
-        for i in x.indices { result[i] = 0 }
-        for e in edges {
-            let change = (x[e.j] - x[e.i]) * e.conductance
-            result[e.i] -= change
-            result[e.j] += change
+        if let grid {
+            grid.apply(x, to: &result)
+        } else {
+            for i in x.indices { result[i] = 0 }
+            for e in edges {
+                let change = (x[e.j] - x[e.i]) * e.conductance
+                result[e.i] -= change
+                result[e.j] += change
+            }
         }
         for i in pins { result[i] = 0 }
     }
@@ -477,7 +583,8 @@ private func conjugateGradient(rhs: [Double], diagonal: [Double], mass: [Double]
         }
         return maximum
     }
-    let localTolerance = 1e-10 * precondition()
+    var correction = precondition()
+    let localTolerance = 1e-10 * correction
     // Retain a roundoff allowance for cancellation within a group.
     // Compare loads in units of the strongest merge. A residual whose
     // square underflows cannot drive another conjugate-gradient step.
@@ -503,7 +610,6 @@ private func conjugateGradient(rhs: [Double], diagonal: [Double], mass: [Double]
     }
     var ceiling = Double.infinity
     while true {
-        var correction = precondition()
         // A small tree residual can still fail the independent grid
         // check. Preserve conjugacy in that case. Restarting each step
         // can exhaust the iteration budget along a weak column.
@@ -544,9 +650,17 @@ private func conjugateGradient(rhs: [Double], diagonal: [Double], mass: [Double]
         let denominator = dot(direction, product, upTo: ceiling)
         guard rho > 0, denominator > 0, denominator.isFinite, rho.isFinite else { break }
         let alpha = rho / denominator
+        // Apply the diagonal preconditioner while the new residual
+        // is hot. A full residual refresh still redoes this calculation.
+        correction = 0
         for i in x.indices {
             x[i] += alpha * direction[i]
             residual[i] -= alpha * product[i]
+            if diagonal[i] > 0 {
+                let d = residual[i] / diagonal[i]
+                preconditioned[i] = d
+                correction = max(correction, abs(d))
+            }
         }
         iterations += 1
         last = rho

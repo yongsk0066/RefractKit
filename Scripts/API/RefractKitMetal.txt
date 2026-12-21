@@ -1,0 +1,50 @@
+import CoreImage
+import Metal
+import RefractKit
+import Swift
+import _Concurrency
+import _StringProcessing
+import _SwiftConcurrencyShims
+import os
+final public class FieldPool : Swift::Sendable {
+  public enum MaskScale : Swift::Int, Swift::Sendable {
+    case single, double
+    public init?(rawValue: Swift::Int)
+    public typealias RawValue = Swift::Int
+    public var rawValue: Swift::Int {
+      get
+    }
+  }
+  public enum Readiness : Swift::Sendable {
+    case commandCompletion
+    case fieldSignal
+    public static func == (a: RefractKitMetal::FieldPool.RefractKitMetal::Readiness, b: RefractKitMetal::FieldPool.RefractKitMetal::Readiness) -> Swift::Bool
+    public func hash(into hasher: inout Swift::Hasher)
+    public var hashValue: Swift::Int {
+      get
+    }
+  }
+  final public let side: Swift::Int
+  final public let parameterBytes: Swift::Int
+  public init(device: any Metal::MTLDevice, side: Swift::Int, parameterBytes: Swift::Int = 0) throws
+  final public func reserve(maskScale: RefractKitMetal::FieldPool.RefractKitMetal::MaskScale = .single, readiness: RefractKitMetal::FieldPool.RefractKitMetal::Readiness = .commandCompletion) throws -> RefractKitMetal::FieldBuffer
+  @objc deinit
+}
+public struct FieldBuffer : ~Swift::Copyable {
+  public var parameters: (any Metal::MTLBuffer)? {
+    get
+  }
+  public consuming func encode(into command: any Metal::MTLCommandBuffer, mapIndex: Swift::Int, maskIndex: Swift::Int, _ body: (any Metal::MTLComputeCommandEncoder) throws -> Swift::Void) throws -> RefractKitMetal::FieldOutput
+}
+@_hasMissingDesignatedInitializers final public class FieldOutput : Swift::Sendable {
+  final public var isReady: Swift::Bool {
+    get
+  }
+  final public func encodedField(opticalScale: Swift::Double) -> RefractKit::EncodedField?
+  @objc deinit
+}
+extension RefractKitMetal::FieldPool.RefractKitMetal::MaskScale : Swift::Equatable {}
+extension RefractKitMetal::FieldPool.RefractKitMetal::MaskScale : Swift::Hashable {}
+extension RefractKitMetal::FieldPool.RefractKitMetal::MaskScale : Swift::RawRepresentable {}
+extension RefractKitMetal::FieldPool.RefractKitMetal::Readiness : Swift::Equatable {}
+extension RefractKitMetal::FieldPool.RefractKitMetal::Readiness : Swift::Hashable {}

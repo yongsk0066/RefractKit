@@ -70,7 +70,9 @@ extension Lens {
             let probe = OffsetProbe(field: fit.field, valid: valid)
             let potential = fit.field.potential
             func error(_ i: Int, _ j: Int, _ axis: Int) -> Double {
-                let target = 0.5 * offsets[i][axis] + 0.5 * offsets[j][axis]
+                let x = offsets[i][axis], y = offsets[j][axis]
+                let target = max(abs(x), abs(y)) < 4 * Double.leastNormalMagnitude
+                    ? (x + y) * 0.5 : 0.5 * x + 0.5 * y
                 return abs((potential[j] - potential[i]) * (1 / spacing) - target)
             }
             for i in valid.indices where valid[i] {

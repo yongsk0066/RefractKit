@@ -1,0 +1,59 @@
+{
+  "dependencies": [],
+  "language": [
+    "6"
+  ],
+  "platforms": [
+    {
+      "options": [],
+      "platformName": "macos",
+      "version": "14.0"
+    }
+  ],
+  "products": [
+    {
+      "name": "RefractKit",
+      "targets": [
+        "RefractKit"
+      ],
+      "type": {
+        "library": [
+          "automatic"
+        ]
+      }
+    },
+    {
+      "name": "RefractKitMetal",
+      "targets": [
+        "RefractKitMetal"
+      ],
+      "type": {
+        "library": [
+          "automatic"
+        ]
+      }
+    }
+  ],
+  "targets": [
+    {
+      "dependencies": [],
+      "name": "RefractKit",
+      "settings": [],
+      "type": "regular"
+    },
+    {
+      "dependencies": [
+        {
+          "byName": [
+            "RefractKit",
+            null
+          ]
+        }
+      ],
+      "name": "RefractKitMetal",
+      "settings": [],
+      "type": "regular"
+    }
+  ],
+  "tools": "6.0.0"
+}

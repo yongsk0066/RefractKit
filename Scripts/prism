@@ -1,0 +1,12 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../Examples/Prism"
+if (( $# )); then
+    echo "Usage: Scripts/prism" >&2
+    exit 2
+fi
+sdk="$(xcrun --sdk macosx --show-sdk-path)"
+args=(-c release --disable-automatic-resolution -Xswiftc -Xclang-linker -Xswiftc "-isysroot$sdk")
+xcrun swift build "${args[@]}" --product Prism
+bin="$(xcrun swift build "${args[@]}" --show-bin-path)"
+exec "$bin/Prism"

@@ -26,8 +26,11 @@ keep private measurements out of issue reports.
 Respond to screen, backing scale, appearance and accessibility changes. Clear
 or detach the old surface, then attempt a fresh attachment. The package checks
 **Reduce transparency** and **Increase contrast** even in compatibility mode.
-The host decides how to respond to **Reduce motion**. Keep controls readable
-and operable with the lens off.
+The host decides how to respond to **Reduce Motion**. Keep controls readable
+and operable with the lens off. [Prism](../Examples/Prism/README.md)
+stops its automatic sweep and offers placement through a menu, Option
+and the arrow keys, or a drag in its own window. No global keyboard
+monitor is involved.
 
 `RefractionView` returns no hit from hit testing. The example also sets
 `ignoresMouseEvents` on the transparent overlay window. A view alone cannot

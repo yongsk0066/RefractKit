@@ -93,6 +93,13 @@ the pool to reuse the storage even if unrelated work is still in flight.
 In either mode, storage can contain data from an earlier reservation.
 Initialize every output and every parameter your kernel reads.
 
+For the default policy, the pool checks both command success and the
+last reader. If all readers release their images while the GPU is still
+writing, the completion handler can return the pair later. If the GPU
+finishes first, the last reader can return it. In both cases the event
+value must match the reservation. Dropping the pool releases its idle
+pairs without waiting for an outstanding writer.
+
 The output and the two image providers keep storage alive independently.
 A completed command alone cannot free a visible field. The pool caches up
 to two idle pairs with ordinary masks and one with a double-density mask.
@@ -104,8 +111,8 @@ in your renderer.
 Use the main actor for the writer and all its exposures. Neither handle
 is `Sendable`. `SurfaceWriter` provides no locking or dispatch. Swift
 prevents a checked transfer of an attached writer out of its isolation
-domain. Hosts that opt out of those checks must provide the same
-exclusive access. Serialize every read and write, including
+domain. A custom queue alone cannot protect AppKit layout or display.
+Keep a single owner for every read and write, including
 preflight checks, placement, retirement and teardown. Never let a
 completion callback mutate a handle concurrently. All AppKit work,
 including hierarchy changes and absolute placement, runs on the main actor.
