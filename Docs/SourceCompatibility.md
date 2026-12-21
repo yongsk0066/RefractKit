@@ -72,6 +72,10 @@ number and the mask sampling factors. The command prints
 a diff and exits unsuccessfully when a snapshot changes. It never updates
 the reviewed files.
 
+The comparison covers the public Swift interface. It excludes the
+`FramePlacement` SPI used by cooperating renderers. Applications should
+use the documented placement methods. The SPI can change between builds.
+
 The reference compiler was Apple Swift 6.4.4 with the macOS 27.3 SDK.
 Compilers can spell the same declarations differently. Check an unexpected
 diff with that toolchain and build the existing consumers before reviewing

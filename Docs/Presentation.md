@@ -20,9 +20,10 @@ transaction.
    writers finish, call `detach()` on the main actor before removing the
    window. Attach again when the host configuration changes.
 
-An exposure is a handle to a placement. Retirement clears the writer’s
-reference to its mask, even if you keep the handle. Core Animation and any
-other consumers can still retain an image and delay buffer reuse.
+An exposure is a handle to a placement. Retiring it releases the writer’s
+references to the height map and mask, even if you keep the handle.
+Core Animation and other consumers can still retain an image and delay
+buffer reuse.
 If the host calls `requirePlacement()`, a pending exposure loses its mask
 and its map. A visible exposure can still be retired by its owner.
 

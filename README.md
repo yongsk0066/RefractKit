@@ -62,8 +62,8 @@ Link **RefractKit** in Xcode or add
 `.product(name: "RefractKit", package: "RefractKit")` to your target.
 Link **RefractKitMetal** only if you write fields with Metal.
 The package targets macOS 14. The glass provider requires Swift 6.2 or later and
-the macOS 26 SDK or newer. With Swift 6.2 or later and an older SDK, disable
-the provider using [the package build flag](CONTRIBUTING.md#build-and-test).
+the macOS 26 SDK or newer. With Swift 6.2 or later and an older SDK, see
+[how to disable the provider in a SwiftPM command-line build](CONTRIBUTING.md#build-and-test).
 
 To bend the chart in the example, place a transparent child window above
 the chart window. The child sets `ignoresMouseEvents` so controls underneath

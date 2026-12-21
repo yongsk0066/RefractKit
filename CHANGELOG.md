@@ -12,9 +12,11 @@
   See the [migration notes](Docs/Migration.md#from-02x).
 - The surface releases the height map and mask together. Between fields,
   a transparent mask keeps the aperture closed.
-- A Metal buffer can return to the pool only after GPU work has finished
-  and the last reader has released its image. Releasing the pool frees
-  idle buffers even while a command is still running.
+- By default, the pool waits for successful command completion and the
+  last reader to release the image before reusing storage. Hosts using
+  [field signals](Docs/Presentation.md) can reuse storage sooner and
+  must handle command failures. Releasing the pool frees idle buffers
+  even while a command is still running.
 
 ### Field calculations
 
