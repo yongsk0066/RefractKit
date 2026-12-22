@@ -4,11 +4,12 @@ Bend a grid, a drawing or text behind a transparent AppKit window. Supply the
 shape of the lens as a height map and its outline as a mask. macOS composites
 the background. Your app never needs to capture the screen.
 
-![A round glass lens magnifies the middle of “Refract” and bends the blue disk and grid behind it. The original is on the left.](Docs/Images/refract.png)
+![Two copies of “Refract” on a grid. On the right, the lens enlarges the middle letters and bends the grid and the edge of the blue circle.](Docs/Images/refract.png)
 
-*Illustration of refraction.* See the [chart measurements](Docs/Measurements.md)
-for the effect on macOS. If you already use the package, see
-[the migration notes](Docs/Migration.md).
+*Captured on macOS at 2×. Only the right side has a lens.*
+
+See the [chart measurements](Docs/Measurements.md) or read the
+[migration notes](Docs/Migration.md).
 
 ## Try the loupe
 

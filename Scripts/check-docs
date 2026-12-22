@@ -69,11 +69,11 @@ require((root / "Scripts/check-api").is_file(), "Missing interface check")
 
 art = root / "Docs/Images/refract.png"
 require(hashlib.sha256(art.read_bytes()).hexdigest() ==
-        "7b482627f260f5ac22637f8a5f742c6b0c8f3a1c71a07b4db1dbcd998398d90c",
-        "README illustration has changed")
+        "90af1e6d3b85d2ce2ee044b748382608a61e87cf9fdfe0ac43c0e265e5e51098",
+        "README screenshot has changed")
 result = subprocess.run([sys.executable, str(root / "Scripts/release-notes"), "--check"])
 require(result.returncode == 0, "Check the changelog entries and links.")
 if issues:
     print("\n".join(issues), file=sys.stderr)
     sys.exit(1)
-print(f"Checked {len(docs)} Markdown files, static and transformed examples, commands and illustration.")
+print(f"Checked {len(docs)} Markdown files, static and transformed examples, commands and screenshot.")

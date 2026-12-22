@@ -1,13 +1,13 @@
 # Rights
 
-RefractKit, its examples, documentation, screenshots and illustration are
+RefractKit, its examples, documentation and screenshots are
 available here for review. No open-source license has been granted. Ask the
 owner for permission before redistributing any part of this work.
 
-The README illustration retains its embedded Content Credentials describing
-the use of generative AI. Independent chart tests used the package on macOS.
-The illustration and the artwork in the loupe examples were never used
-as calibration data. Field Loupe generates its capsule, rounded tile,
+The README screenshot shows a custom RefractKit lens over an AppKit chart.
+The measurements use separate calibration patterns.
+
+Field Loupe generates its capsule, rounded tile,
 combined field and vortex from equations in the sample source. No captured
 desktop images are part of those shapes.
 
